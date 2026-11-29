@@ -1,6 +1,4 @@
-import pypandoc
-
-readme = r'''<div align="center">
+<div align="center">
 
 <!-- Replace the banner URL with your own image later if you want a fully custom identity. -->
 <img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:101828,50:243B55,100:84CC16&text=CHRIZTIV&fontColor=FFFFFF&fontSize=58&fontAlignY=38&desc=Building%20ideas%20into%20real%20things&descAlignY=60&descSize=16" width="100%" alt="Chriztiv profile banner" />
