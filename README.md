@@ -1,7 +1,7 @@
 <div align="center">
 
 <!-- Replace the banner URL with your own image later if you want a fully custom identity. -->
-<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:101828,50:243B55,100:84CC16&text=CHRIZTIV&fontColor=FFFFFF&fontSize=58&fontAlignY=38&desc=Building%20ideas%20into%20real%20things&descAlignY=60&descSize=16" width="100%" alt="Chriztiv profile banner" />
+<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:101828,50:243B55,100:84CC16&text=CHRISTIV&fontColor=FFFFFF&fontSize=58&fontAlignY=38&desc=Building%20ideas%20into%20real%20things&descAlignY=60&descSize=16" width="100%" alt="Chriztiv profile banner" />
 
 <a href="https://git.io/typing-svg">
   <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=21&duration=3000&pause=900&color=84CC16&center=true&vCenter=true&width=650&lines=Hey%2C+I'm+Chriztiv+%F0%9F%91%8B;IT+undergraduate+%7C+Developer+in+progress;Learning%2C+building%2C+and+shipping+step+by+step;Turning+curiosity+into+working+projects" alt="Typing introduction" />
@@ -124,8 +124,3 @@ I'm always happy to connect with fellow learners, developers, and people buildin
 <img src="https://capsule-render.vercel.app/api?type=waving&height=100&section=footer&color=0:84CC16,50:243B55,100:101828" width="100%" alt="Footer banner" />
 
 </div>
-'''
-
-output_path = "/mnt/data/README.md"
-pypandoc.convert_text(readme, to="md", format="md", outputfile=output_path, extra_args=["--standalone"])
-print(output_path)
