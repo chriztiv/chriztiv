@@ -1,126 +1,190 @@
-<div align="center">
+from pathlib import Path
 
-<!-- Replace the banner URL with your own image later if you want a fully custom identity. -->
-<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:101828,50:243B55,100:84CC16&text=CHRISTIV&fontColor=FFFFFF&fontSize=58&fontAlignY=38&desc=Building%20ideas%20into%20real%20things&descAlignY=60&descSize=16" width="100%" alt="Chriztiv profile banner" />
+readme = r'''<div align="center">
 
-<a href="https://git.io/typing-svg">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=21&duration=3000&pause=900&color=84CC16&center=true&vCenter=true&width=650&lines=Hey%2C+I'm+Chriztiv+%F0%9F%91%8B;IT+undergraduate+%7C+Developer+in+progress;Learning%2C+building%2C+and+shipping+step+by+step;Turning+curiosity+into+working+projects" alt="Typing introduction" />
+<!-- CHRISTIV | ELITE ENGINEER -->
+<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&height=190&color=0:0B0F0E,55:171D1B,100:28352E&text=CHRISTIV&fontColor=E8F0EA&fontSize=58&fontAlignY=43&desc=SOFTWARE%20DEVELOPMENT%20%E2%80%A2%20SYSTEMS%20%E2%80%A2%20CREATIVE%20ENGINEERING&descSize=12&descAlignY=69&descColor=9BA99F" alt="Christiv — software developer" />
+
+<br/>
+
+<a href="https://github.com/chriztiv">
+  <img src="https://img.shields.io/badge/GitHub-chriztiv-171D1B?style=flat-square&logo=github&logoColor=E8F0EA" alt="GitHub profile" />
 </a>
+<img src="https://img.shields.io/badge/FOCUS-BUILDING%20USEFUL%20SOFTWARE-28352E?style=flat-square&labelColor=0B0F0E&color=9BA99F" alt="Focus: building useful software" />
+<img src="https://img.shields.io/badge/BASED%20IN-INDIA-28352E?style=flat-square&labelColor=0B0F0E&color=9BA99F" alt="Based in India" />
 
-<p>
-  <a href="https://github.com/chriztiv"><img src="https://img.shields.io/badge/GitHub-@chriztiv-181717?style=for-the-badge&logo=github" alt="GitHub" /></a>
-  <img src="https://img.shields.io/badge/Focus-Software%20Development-84CC16?style=for-the-badge&logo=code&logoColor=111827" alt="Focus: software development" />
-  <img src="https://img.shields.io/badge/Based%20in-India-FF9933?style=for-the-badge&logo=googlemaps&logoColor=white" alt="Based in India" />
-</p>
+<br/><br/>
+
+**Thoughtful engineering. Continuous learning. Real-world projects.**
 
 </div>
 
 ---
 
-## `whoami` 👨‍💻
+## `01 / PROFILE`
 
-I'm **Chriztiv**, an Information Technology undergraduate who enjoys exploring how software works and turning ideas into useful, thoughtfully designed experiences.
+Hi, I'm **Christiv** — an Information Technology undergraduate interested in building practical software, exploring how systems work, and turning ideas into polished digital experiences.
 
-- 🎓 B.Tech Information Technology student
-- 🌱 Currently strengthening my foundations in programming and full-stack development
-- 🛠️ I learn best by building, experimenting, debugging, and improving
-- 🎯 Interested in software development, automation, UI/UX, and practical problem-solving
-- ⚡ Motto: **Build small. Learn deeply. Improve continuously.**
+I enjoy the process behind good engineering: understanding a problem, designing a solution, writing maintainable code, testing it, and refining the details.
+
+- 🎓 B.Tech — Information Technology
+- 💻 Interested in software development, backend systems, automation, and interactive applications
+- 🧪 Learning through hands-on projects, experimentation, and debugging
+- 🎯 Focused on strengthening fundamentals and becoming a better engineer with every build
 
 ---
 
-## 🧩 What I'm building
+## `02 / CURRENT WORK`
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>📅 DayPlan</h3>
-      <p>A productivity and planning application focused on helping people organize tasks and understand their progress.</p>
-      <p><strong>Working with:</strong> Python · Flask · HTML · CSS · JavaScript · Pytest</p>
-      <a href="https://github.com/dayplan-development/dayplan">
-        <img src="https://img.shields.io/badge/Explore%20repository-DayPlan-243B55?style=for-the-badge&logo=github" alt="Explore DayPlan repository" />
-      </a>
-    </td>
-    <td width="50%" valign="top">
-      <h3>❤️ LifePulse</h3>
-      <p>A Unity-based CPR learning simulation set in a metro-station emergency scenario, designed to make a critical response experience more engaging.</p>
-      <p><strong>Working with:</strong> Unity · C# · 3D environments · Interaction design</p>
-      <img src="https://img.shields.io/badge/Project-Unity%20Simulation-111827?style=for-the-badge&logo=unity&logoColor=white" alt="Unity simulation project" />
-    </td>
+
+### DayPlan
+
+**Daily Task & Reminder Manager**
+
+A productivity application designed to help users organize tasks, manage reminders, and understand their progress through a clean workflow.
+
+**Engineering focus**
+- Flask application structure
+- Frontend and backend integration
+- Task management workflows
+- Testing with Pytest
+
+**Stack:** `Python` `Flask` `HTML` `CSS` `JavaScript` `Pytest`
+
+<a href="https://github.com/dayplan-development/dayplan">
+  <img src="https://img.shields.io/badge/VIEW%20PROJECT-28352E?style=for-the-badge&logo=github&logoColor=E8F0EA" alt="View DayPlan project" />
+</a>
+
+</td>
+<td width="50%" valign="top">
+
+### LifePulse
+
+**Immersive CPR Learning Simulation**
+
+A Unity-based emergency-response learning experience set in a metro-station environment, designed around guided CPR interactions and scenario-based learning.
+
+**Engineering focus**
+- Interactive 3D environments
+- Unity gameplay systems
+- C# scripting and user interaction
+- Simulation and experience design
+
+**Stack:** `Unity` `C#` `3D` `Interactive Simulation`
+
+<img src="https://img.shields.io/badge/UNITY%20PROJECT-28352E?style=for-the-badge&logo=unity&logoColor=E8F0EA" alt="Unity project" />
+
+</td>
   </tr>
 </table>
 
 ---
 
-## 🧰 Technologies & tools
+## `03 / TECHNOLOGY STACK`
 
-<p align="center">
-  <img src="https://skillicons.dev/icons?i=python,flask,html,css,js,bootstrap,cs,unity,git,github,vscode,linux&perline=6" alt="Technologies and tools" />
+**Languages & core**
+
+<p>
+  <img src="https://skillicons.dev/icons?i=python,html,css,js,cs" alt="Python, HTML, CSS, JavaScript and C sharp" />
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Currently%20learning-Consistent%20problem%20solving-84CC16?style=flat-square&labelColor=1F2937" alt="Currently learning" />
+**Frameworks, platforms & tools**
+
+<p>
+  <img src="https://skillicons.dev/icons?i=flask,unity,git,github,vscode,windows" alt="Flask, Unity, Git, GitHub, VS Code and Windows" />
 </p>
+
+> This is a snapshot of the technologies I've worked with and am actively developing my skills in — not a claim of expertise in every tool.
 
 ---
 
-## 📊 GitHub at a glance
+## `04 / GITHUB ANALYTICS`
 
 <div align="center">
 
 <a href="https://github.com/chriztiv">
-  <img height="165" src="https://github-readme-stats.vercel.app/api?username=chriztiv&show_icons=true&hide_border=true&rank_icon=github&include_all_commits=true&theme=transparent#gh-dark-mode-only" alt="Chriztiv's GitHub statistics (dark)" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github-readme-stats.vercel.app/api?username=chriztiv&show_icons=true&hide_border=true&include_all_commits=true&rank_icon=github&bg_color=0B0F0E&title_color=E8F0EA&text_color=9BA99F&icon_color=9BB7A2" />
+    <source media="(prefers-color-scheme: light)" srcset="https://github-readme-stats.vercel.app/api?username=chriztiv&show_icons=true&hide_border=true&include_all_commits=true&rank_icon=github&bg_color=F4F6F4&title_color=202824&text_color=58645D&icon_color=526E5C" />
+    <img height="165" src="https://github-readme-stats.vercel.app/api?username=chriztiv&show_icons=true&hide_border=true&include_all_commits=true&rank_icon=github&bg_color=0B0F0E&title_color=E8F0EA&text_color=9BA99F&icon_color=9BB7A2" alt="Christiv's GitHub statistics" />
+  </picture>
 </a>
 <a href="https://github.com/chriztiv">
-  <img height="165" src="https://github-readme-stats.vercel.app/api?username=chriztiv&show_icons=true&hide_border=true&rank_icon=github&include_all_commits=true&theme=default#gh-light-mode-only" alt="Chriztiv's GitHub statistics (light)" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github-readme-stats.vercel.app/api/top-langs/?username=chriztiv&layout=compact&hide_border=true&langs_count=6&bg_color=0B0F0E&title_color=E8F0EA&text_color=9BA99F" />
+    <source media="(prefers-color-scheme: light)" srcset="https://github-readme-stats.vercel.app/api/top-langs/?username=chriztiv&layout=compact&hide_border=true&langs_count=6&bg_color=F4F6F4&title_color=202824&text_color=58645D" />
+    <img height="165" src="https://github-readme-stats.vercel.app/api/top-langs/?username=chriztiv&layout=compact&hide_border=true&langs_count=6&bg_color=0B0F0E&title_color=E8F0EA&text_color=9BA99F" alt="Most used programming languages" />
+  </picture>
 </a>
 
-<a href="https://github.com/chriztiv">
-  <img height="165" src="https://github-readme-stats.vercel.app/api/top-langs/?username=chriztiv&layout=compact&hide_border=true&langs_count=8&theme=transparent#gh-dark-mode-only" alt="Most used languages (dark)" />
-</a>
-<a href="https://github.com/chriztiv">
-  <img height="165" src="https://github-readme-stats.vercel.app/api/top-langs/?username=chriztiv&layout=compact&hide_border=true&langs_count=8&theme=default#gh-light-mode-only" alt="Most used languages (light)" />
-</a>
+<br/>
 
-<a href="https://streak-stats.demolab.com?user=chriztiv">
-  <img src="https://streak-stats.demolab.com?user=chriztiv&hide_border=true&theme=transparent#gh-dark-mode-only" alt="GitHub contribution streak (dark)" />
-</a>
-<a href="https://streak-stats.demolab.com?user=chriztiv">
-  <img src="https://streak-stats.demolab.com?user=chriztiv&hide_border=true&theme=default#gh-light-mode-only" alt="GitHub contribution streak (light)" />
+<a href="https://streak-stats.demolab.com/?user=chriztiv">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://streak-stats.demolab.com/?user=chriztiv&hide_border=true&background=0B0F0E&ring=9BB7A2&fire=C2D2C6&currStreakLabel=E8F0EA&sideLabels=9BA99F&dates=68756D&currStreakNum=E8F0EA&sideNums=E8F0EA" />
+    <source media="(prefers-color-scheme: light)" srcset="https://streak-stats.demolab.com/?user=chriztiv&hide_border=true&background=F4F6F4&ring=526E5C&fire=718D78&currStreakLabel=202824&sideLabels=58645D&dates=849087&currStreakNum=202824&sideNums=202824" />
+    <img src="https://streak-stats.demolab.com/?user=chriztiv&hide_border=true&background=0B0F0E&ring=9BB7A2&fire=C2D2C6&currStreakLabel=E8F0EA&sideLabels=9BA99F&dates=68756D&currStreakNum=E8F0EA&sideNums=E8F0EA" alt="GitHub contribution streak" />
+  </picture>
 </a>
 
 </div>
 
 ---
 
-## 🌱 My developer journey
-
-I don't believe in knowing everything before starting. I believe in starting, staying curious, learning from mistakes, and making each version better than the last.
+## `05 / ENGINEERING MINDSET`
 
 ```text
-Learn  →  Build  →  Break  →  Debug  →  Improve  →  Repeat
+Understand the problem.
+        ↓
+Design with intent.
+        ↓
+Build with clarity.
+        ↓
+Test the details.
+        ↓
+Improve continuously.
 ```
+
+I value readable code, thoughtful design, practical problem-solving, and learning the reasoning behind the tools I use.
 
 ---
 
-## 🤝 Let's connect
+## `06 / WHAT'S NEXT`
 
-I'm always happy to connect with fellow learners, developers, and people building interesting things.
+- [ ] Strengthen data structures and algorithms
+- [ ] Build more complete full-stack applications
+- [ ] Improve software architecture and testing practices
+- [ ] Explore AI-assisted development and automation
+- [ ] Deepen my understanding of Linux and cybersecurity fundamentals
+
+---
 
 <div align="center">
 
+### CONNECT
+
 <a href="https://github.com/chriztiv">
-  <img src="https://img.shields.io/badge/GitHub-Follow%20my%20work-181717?style=for-the-badge&logo=github" alt="Follow on GitHub" />
+  <img src="https://img.shields.io/badge/GitHub-Explore%20my%20work-171D1B?style=for-the-badge&logo=github&logoColor=E8F0EA" alt="Explore my GitHub" />
 </a>
 
 <br/><br/>
 
-<img src="https://komarev.com/ghpvc/?username=chriztiv&style=flat-square&color=84CC16&label=PROFILE+VIEWS" alt="Profile views" />
+<img src="https://komarev.com/ghpvc/?username=chriztiv&style=flat-square&color=526E5C&label=PROFILE+VIEWS" alt="Profile views" />
 
 <br/><br/>
 
-**Thanks for stopping by! Keep building. 🚀**
+<sub>Designed with intention. Built through iteration. Maintained by Christiv.</sub>
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=100&section=footer&color=0:84CC16,50:243B55,100:101828" width="100%" alt="Footer banner" />
+<br/>
+
+<img width="100%" src="https://capsule-render.vercel.app/api?type=rect&height=70&color=0:28352E,50:171D1B,100:0B0F0E" alt="Footer" />
 
 </div>
+'''
+
+path = Path("/mnt/data/README-Christiv.md")
+path.write_text(readme, encoding="utf-8")
+print(f"Created: {path} ({path.stat().st_size:,} bytes)")
