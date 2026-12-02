@@ -1,71 +1,60 @@
-<!-- ═══════════════════════════════════════════════════════════════ -->
-<!--                    CHRISTIV — GITHUB PROFILE                    -->
-<!-- ═══════════════════════════════════════════════════════════════ -->
-
 <div align="center">
-
-  <!-- RESPONSIVE BANNER -->
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://capsule-render.vercel.app/api?type=waving&color=0:1A1020,50:40213A,100:EF93C4&height=220&section=header&text=CHRISTIV&fontSize=65&fontColor=FFFFFF&fontAlignY=38&desc=CODE.%20CREATE.%20CONQUER.&descSize=17&descAlignY=58&animation=fadeIn">
-    <source media="(prefers-color-scheme: light)" srcset="https://capsule-render.vercel.app/api?type=waving&color=0:F8BBD0,50:EF93C4,100:FF69B4&height=220&section=header&text=CHRISTIV&fontSize=65&fontColor=32152B&fontAlignY=38&desc=CODE.%20CREATE.%20CONQUER.&descSize=17&descAlignY=58&animation=fadeIn">
-    <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:F8BBD0,50:EF93C4,100:FF69B4&height=220&section=header&text=CHRISTIV&fontSize=65&fontColor=32152B&fontAlignY=38&desc=CODE.%20CREATE.%20CONQUER.&descSize=17&descAlignY=58&animation=fadeIn" alt="Christiv GitHub Banner">
-  </picture>
-
+  <img src="profile/cards/01-header.svg" width="100%" alt="Christiv — GitHub profile header" />
   <br/>
-
-  <h1>Hey there, I'm Christiv 👋</h1>
-
-  ### `ENGINEERING THE FUTURE, ONE LINE AT A TIME.`
-
-  <a href="https://git.io/typing-svg">
-    <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=20&duration=3000&pause=1000&color=EF93C4&center=true&vCenter=true&repeat=true&width=650&height=50&lines=Aspiring+Software+Engineer;Full-Stack+Developer+in+Progress;Python+%7C+Flask+%7C+JavaScript;Exploring+AI%2C+Automation+%26+Emerging+Tech;Building+Things+That+Actually+Matter;Think.+Code.+Debug.+Repeat." alt="Typing SVG"/>
-  </a>
-
-  <br/>
-
-  <img src="https://komarev.com/ghpvc/?username=chriztiv&label=PROFILE+VIEWS&color=EF93C4&style=for-the-badge" alt="Profile Views"/>
-  <a href="https://github.com/chriztiv?tab=followers">
-    <img src="https://img.shields.io/github/followers/chriztiv?label=FOLLOWERS&style=for-the-badge&color=EF93C4&labelColor=1A1020" alt="Followers"/>
-  </a>
-  <a href="https://github.com/chriztiv?tab=repositories">
-    <img src="https://img.shields.io/github/stars/chriztiv?label=TOTAL%20STARS&style=for-the-badge&color=FF69B4&labelColor=1A1020" alt="Stars"/>
-  </a>
-
+  <img src="https://komarev.com/ghpvc/?username=chriztiv&amp;color=FF8A3D&amp;style=flat-square" alt="Profile views" />
   <br/><br/>
-
-  <img src="https://img.shields.io/badge/STATUS-ALWAYS%20LEARNING-EF93C4?style=flat-square&labelColor=1A1020"/>
-  <img src="https://img.shields.io/badge/MINDSET-BUILD%20%26%20BREAK-FF69B4?style=flat-square&labelColor=1A1020"/>
-  <img src="https://img.shields.io/badge/FOCUS-ENGINEERING-F8BBD0?style=flat-square&labelColor=1A1020"/>
-
+  <img src="profile/cards/02-about.svg" width="100%" alt="About Christiv" />
+  <br/><br/>
+  <img src="profile/cards/03-tech-stack.svg" width="100%" alt="Technology stack" />
+  <br/><br/>
+  <table width="100%"><tr>
+    <td width="49%"><img src="profile/cards/04-github-stats.svg" width="100%" alt="GitHub statistics" /></td>
+    <td width="49%"><img src="profile/cards/05-languages.svg" width="100%" alt="Most used languages" /></td>
+  </tr></table>
+  <br/>
+  <img src="profile/cards/06-streak.svg" width="100%" alt="Contribution streak" />
+  <br/><br/>
+  <img src="profile/cards/07-contribution-tetris.svg" width="100%" alt="Contribution calendar" />
+  <br/><br/>
+  <img src="profile/cards/08-activity.svg" width="100%" alt="Recent contribution activity" />
+  <br/><br/>
+  <img src="profile/cards/09-trophies.svg" width="100%" alt="Trophy cabinet" />
+  <br/><br/>
+  <img src="profile/cards/10-achievements.svg" width="100%" alt="GitHub achievements" />
+  <br/><br/>
+  <img src="profile/cards/11-coding-platforms.svg" width="100%" alt="Competitive programming profiles" />
+  <br/><br/>
+  <img src="profile/cards/12-projects.svg" width="100%" alt="Selected projects" />
+  <br/><br/>
+  <img src="profile/cards/13-links.svg" width="100%" alt="Seven ways to connect" />
 </div>
 
 ---
 
-<!-- ═════════════════════════════ ABOUT ═════════════════════════════ -->
+## Set up your profile
 
-<h2 align="center">⚡ ABOUT ME</h2>
+1. Create a **public repository named `chriztiv`** under the GitHub account `chriztiv` (the special `username/username` profile repository).
+2. Copy the contents of this folder into the repository root.
+3. Edit [`profile/config.json`](profile/config.json) and replace the `ADD_...` values. In particular, add your college years, email, LinkedIn and coding-platform URLs/counts. Confirm project links and visibility labels before publishing.
+4. Push to the repository. The workflow runs on changes under `profile/**`, and the first run replaces the clearly labelled sample cards with your live public GitHub data.
 
-<table align="center" border="0">
-<tr>
-<td width="65%" valign="middle">
+## Local rendering
 
-```yaml
-Name: Christiv
-Alias: chriztiv
-Role: Engineering Student
-Field: Information Technology
-Currently_Learning:
-  - Full-Stack Development
-  - Python & Flask
-  - Data Structures & Algorithms
-  - Artificial Intelligence
-  - Software Engineering
+```bash
+python -m pip install fonttools pillow brotli
+GITHUB_USERNAME=chriztiv GITHUB_TOKEN=YOUR_GITHUB_TOKEN python profile/render.py
+```
 
-Interests:
-  - Building intelligent applications
-  - Automation & AI-powered tools
-  - Creative problem solving
-  - Exploring emerging technologies
+`profile/render.py` writes all 13 SVG cards into `profile/cards/` and refreshes `profile/icons.json` with Simple Icons path data. It uses the GitHub GraphQL API for the contribution calendar, commits, pull requests, issues, stars, followers, repositories, contributed-to repositories, account age and language bytes. It also attempts to retrieve your avatar and public achievement labels. The renderer uses standard-library networking, Pillow for avatar sampling and fontTools to subset the Bricolage Grotesque 500/700/800 and Fragment Mono WOFF2 fonts to each card's visible text. SVG text widths are measured from the font's `hmtx` metrics.
 
-Mindset: "Learn. Build. Break. Improve. Repeat."
-Mission: "Turning ambitious ideas into reality."
+For a frozen, animation-free render:
+
+```bash
+STATIC=1 GITHUB_USERNAME=chriztiv GITHUB_TOKEN=YOUR_GITHUB_TOKEN python profile/render.py
+```
+
+The cards use SVG, CSS keyframes and SMIL only—no JavaScript. CSS and SMIL motion are suppressed for reduced-motion preferences. If the API is unavailable or no token is supplied, the renderer uses clearly labelled sample data. The coding-platform counts and personal links are configuration fields, not guessed values. GitHub's SVG image sandbox can differ from a full browser, so check the profile after the first push as well.
+
+## Automated refresh
+
+`.github/workflows/profile-cards.yml` runs daily, on `workflow_dispatch`, and when files under `profile/**` change. It uses Python 3.12, the repository's `GITHUB_TOKEN`, and `contents: write`; it commits generated files from `profile/cards/` only when those cards have changed.

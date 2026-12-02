@@ -1,0 +1,113 @@
+{
+  "name": "CHRISTIV EMANO C J",
+  "display_name": "Christiv",
+  "username": "chriztiv",
+  "role": "Engineering Student \u00b7 Information Technology",
+  "college": "Shiv Nadar University Chennai",
+  "college_years": "ADD YOUR YEARS",
+  "location": "Chennai, Tamil Nadu, India",
+  "learning": [
+    "Full-Stack Development",
+    "Python & Flask",
+    "Data Structures & Algorithms",
+    "Artificial Intelligence",
+    "Software Engineering"
+  ],
+  "skills": [
+    "Python",
+    "Flask",
+    "JavaScript",
+    "HTML5",
+    "CSS3",
+    "C",
+    "C++",
+    "C#",
+    "Unity",
+    "Git",
+    "GitHub",
+    "SQLite"
+  ],
+  "roles": [
+    "IT STUDENT",
+    "FULL-STACK DEVELOPER",
+    "PYTHON BUILDER",
+    "PROBLEM SOLVER"
+  ],
+  "email": "ADD_EMAIL",
+  "linkedin": "https://www.linkedin.com/in/ADD_LINKEDIN",
+  "leetcode": "https://leetcode.com/u/ADD_USERNAME/",
+  "codechef": "https://www.codechef.com/users/ADD_USERNAME",
+  "geeksforgeeks": "https://www.geeksforgeeks.org/user/ADD_USERNAME/",
+  "hackerrank": "https://www.hackerrank.com/profile/ADD_USERNAME",
+  "platform_counts": {
+    "LeetCode": "ADD COUNT",
+    "CodeChef": "ADD RATING",
+    "GeeksforGeeks": "ADD COUNT",
+    "HackerRank": "ADD STARS"
+  },
+  "projects": [
+    {
+      "name": "DayPlan",
+      "description": "A calmer daily planner built around intentional task management.",
+      "language": "Python",
+      "tech": [
+        "Flask",
+        "HTML",
+        "CSS",
+        "SQLite",
+        "pytest"
+      ],
+      "url": "https://github.com/dayplan-development/dayplan",
+      "stage": "IN DEVELOPMENT",
+      "visibility": "PUBLIC"
+    },
+    {
+      "name": "LifePulse",
+      "description": "An immersive CPR training experience set in a metro station.",
+      "language": "C#",
+      "tech": [
+        "Unity",
+        "C#",
+        "3D"
+      ],
+      "url": "https://github.com/chriztiv",
+      "stage": "PROJECT",
+      "visibility": "PROJECT"
+    },
+    {
+      "name": "MetroVerify",
+      "description": "SIH concept for digital NAWI test reports and OIML R76 compliance.",
+      "language": "Concept",
+      "tech": [
+        "NAWI",
+        "OIML R76",
+        "Digital reports"
+      ],
+      "url": "https://github.com/chriztiv",
+      "stage": "SIH 2026",
+      "visibility": "SIH"
+    },
+    {
+      "name": "HUSHWAVE",
+      "description": "A sound-driven stealth puzzle concept built around reactive audio.",
+      "language": "Concept",
+      "tech": [
+        "Unity",
+        "C#",
+        "Audio"
+      ],
+      "url": "https://github.com/chriztiv",
+      "stage": "CONCEPT",
+      "visibility": "CONCEPT"
+    }
+  ],
+  "links": {
+    "Email": "mailto:ADD_EMAIL",
+    "LinkedIn": "https://www.linkedin.com/in/ADD_LINKEDIN",
+    "LeetCode": "https://leetcode.com/u/ADD_USERNAME/",
+    "CodeChef": "https://www.codechef.com/users/ADD_USERNAME",
+    "GeeksforGeeks": "https://www.geeksforgeeks.org/user/ADD_USERNAME/",
+    "HackerRank": "https://www.hackerrank.com/profile/ADD_USERNAME",
+    "GitHub": "https://github.com/chriztiv"
+  }
+}
