@@ -1,424 +1,1364 @@
 #!/usr/bin/env python3
-"""Generate animated GitHub profile cards. Requires Python 3.12, fonttools and Pillow."""
-from __future__ import annotations
-import os, json, re, math, base64, urllib.request, urllib.error, html, time
+"""Build the profile. Set GITHUB_TOKEN for live statistics or STATIC=1 for stills."""
+
+import base64
+import calendar
+import html
+import io
+import itertools
+import json
+import math
+import os
+import re
+import urllib.request
+from collections import Counter, defaultdict
+from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
-from datetime import datetime, date, timedelta, timezone
-from collections import Counter
 from xml.etree import ElementTree as ET
 
+from fontTools import subset
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageOps
+
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / 'profile'
-CARDS = PROFILE / 'cards'
-USERNAME = os.getenv('GITHUB_USERNAME', 'chriztiv')
-TOKEN = os.getenv('GITHUB_TOKEN', '')
-STATIC = os.getenv('STATIC', '0') == '1'
-SAMPLE = False
-FONT_RAW = {}
-FONT_METRICS = {}
-ICON_COLORS = {'python':'#3776AB','javascript':'#B59A16','html5':'#D96B36','css3':'#547DA8','flask':'#343A40','react':'#5D9E9E','nodejs':'#668D55','git':'#D95C43','github':'#343A40','c':'#5D7C8A','cplusplus':'#547DA8','csharp':'#9A765A','unity':'#343A40','sqlite':'#6A8AA0','docker':'#547D91','linux':'#A58A56','figma':'#C66C57','visualstudiocode':'#4D8296','leetcode':'#C18B3D','codechef':'#A97B56','geeksforgeeks':'#668D55','hackerrank':'#668D55','linkedin':'#4C718A','gmail':'#B96A5A','typescript':'#547DA8','tailwindcss':'#6C9996','bootstrap':'#786F8E','vite':'#A87B56','npm':'#A65B4D','postgresql':'#547D91','mysql':'#547D91','mongodb':'#668D55','redis':'#A65B4D','postman':'#C17B4D','githubactions':'#547D91','ubuntu':'#A65B4D','blender':'#A77B48','canva':'#668D91','notion':'#343A40','markdown':'#343A40','pandas':'#817A9A','numpy':'#547D91','opencv':'#668D55','pytorch':'#B96C4D'}
-COLORS = {'bg':'#0F1012','border':'#26292E','text':'#F3EEE6','muted':'#A29C94','orange':'#FF8A3D','butter':'#FFD45C','sage':'#8FD694','blush':'#FF9EB1','dark':'#17191C'}
-HEAT = ['#1C1E22','#2E4429','#4C7A38','#8FD694','#FFD45C','#FF8A3D']
+PROFILE = ROOT / "profile"
+CARDS = PROFILE / "cards"
+CFG = json.loads((PROFILE / "config.json").read_text(encoding="utf8"))
+ICONS = json.loads((PROFILE / "icons.json").read_text(encoding="utf8"))
+USER = os.environ.get("GITHUB_USERNAME") or CFG["username"]
+STATIC = os.environ.get("STATIC") == "1"
+OFFLINE = os.environ.get("PROFILE_OFFLINE") == "1"
+TODAY = datetime.now(UTC).date()
+BG, BORDER, INK, PAPER, MUTE = "#0F1012", "#26292E", "#201C19", "#F3EEE6", "#A29C94"
+ORANGE, GOLD, GREEN, PINK = ACCENTS = ["#FF8A3D", "#FFD45C", "#8FD694", "#FF9EB1"]
+SOLIDS = [ORANGE, PINK, GREEN, GOLD]
+HEAT = ["#1C1E22", "#2E4429", "#4C7A38", GREEN, GOLD, ORANGE]
+esc = html.escape
 
-# Edit profile/config.json to personalize fields that cannot be inferred from GitHub.
-DEFAULT_CONFIG = {
-  'name':'CHRISTIV EMANO C J','display_name':'Christiv','username':'chriztiv',
-  'role':'Engineering Student · Information Technology','college':'Shiv Nadar University Chennai',
-  'college_years':'ADD YOUR YEARS','location':'Chennai, Tamil Nadu, India',
-  'learning':['Full-Stack Development','Python & Flask','Data Structures & Algorithms','Artificial Intelligence','Software Engineering'],
-  'skills':['Python','Flask','JavaScript','HTML5','CSS3','C','C++','C#','Unity','Git','GitHub','SQLite'],
-  'roles':['IT STUDENT','FULL-STACK DEVELOPER','PYTHON BUILDER','PROBLEM SOLVER'],
-  'email':'ADD_EMAIL','linkedin':'https://www.linkedin.com/in/ADD_LINKEDIN',
-  'leetcode':'https://leetcode.com/u/ADD_USERNAME/','codechef':'https://www.codechef.com/users/ADD_USERNAME',
-  'geeksforgeeks':'https://www.geeksforgeeks.org/user/ADD_USERNAME/','hackerrank':'https://www.hackerrank.com/profile/ADD_USERNAME',
-  'platform_counts':{'LeetCode':'ADD COUNT','CodeChef':'ADD RATING','GeeksforGeeks':'ADD COUNT','HackerRank':'ADD STARS'},
-  'projects':[
-    {'name':'DayPlan','description':'A calmer daily planner built around intentional task management.','language':'Python','tech':['Flask','HTML','CSS','SQLite','pytest'],'url':'https://github.com/chriztiv/dayplan','stage':'IN DEVELOPMENT'},
-    {'name':'LifePulse','description':'An immersive CPR training experience set in a metro station.','language':'C#','tech':['Unity','C#','3D'],'url':'https://github.com/chriztiv','stage':'PROJECT'},
-    {'name':'MetroVerify','description':'SIH concept for digital NAWI test reports and OIML R76 compliance.','language':'Python','tech':['Python','Web App','OIML R76'],'url':'https://github.com/chriztiv','stage':'SIH 2026'},
-    {'name':'HUSHWAVE','description':'A sound-driven stealth puzzle concept built around reactive audio.','language':'C#','tech':['Unity','C#','Audio'],'url':'https://github.com/chriztiv','stage':'CONCEPT'}
-  ],
-  'links':{'Email':'mailto:ADD_EMAIL','LinkedIn':'https://www.linkedin.com/in/ADD_LINKEDIN','LeetCode':'https://leetcode.com/u/ADD_USERNAME/','CodeChef':'https://www.codechef.com/users/ADD_USERNAME','GeeksforGeeks':'https://www.geeksforgeeks.org/user/ADD_USERNAME/','HackerRank':'https://www.hackerrank.com/profile/ADD_USERNAME','GitHub':'https://github.com/chriztiv'}
-}
 
-def load_config():
-    p=PROFILE/'config.json'
-    if not p.exists(): p.write_text(json.dumps(DEFAULT_CONFIG,indent=2),encoding='utf-8')
-    data=json.loads(p.read_text(encoding='utf-8'))
-    merged={**DEFAULT_CONFIG,**data}
-    for k in ('learning','skills','roles','projects','links','platform_counts'): merged[k]=data.get(k,DEFAULT_CONFIG[k])
-    return merged
+def fetch(url, payload=None, token=None):
+    if OFFLINE:
+        raise OSError("offline")
+    headers = {"User-Agent": "chriztiv-profile", "Accept": "*/*"}
+    if token:
+        headers.update(
+            Authorization=f"Bearer {token}", **{"Content-Type": "application/json"}
+        )
+    req = urllib.request.Request(url, headers=headers, data=payload)
+    with urllib.request.urlopen(req, timeout=15) as response:
+        return response.read()
 
-def request(url, headers=None, timeout=20):
-    if os.getenv('PROFILE_OFFLINE') == '1': raise RuntimeError('offline validation mode')
-    req=urllib.request.Request(url,headers={'User-Agent':'profile-cards-renderer/1.0',**(headers or {})})
-    with urllib.request.urlopen(req,timeout=timeout) as r: return r.read()
 
-def sample_data(cfg):
-    global SAMPLE
-    SAMPLE=True
-    days=[]; today=date.today()
-    start=today-timedelta(days=364)
-    for i in range(365):
-        d=start+timedelta(days=i); n=((i*17 + d.day*3)%6)
-        if d.weekday() in (5,6): n=max(0,n-2)
-        days.append({'date':d.isoformat(),'contributionCount':n,'color':HEAT[min(n,5)]})
-    return {'name':cfg['name'],'login':USERNAME,'avatarUrl':f'https://github.com/{USERNAME}.png','location':cfg['location'],'followers':{'totalCount':0},'repositories':{'totalCount':4,'nodes':[]},'contributionsCollection':{'contributionCalendar':{'totalContributions':sum(x['contributionCount'] for x in days),'weeks':[{'contributionDays':days[i:i+7]} for i in range(0,365,7)]},'totalCommitContributions':0,'totalPullRequestContributions':0,'totalIssueContributions':0},'pullRequests':{'totalCount':0},'issues':{'totalCount':0},'repositoriesContributedTo':{'totalCount':0},'createdAt':datetime.now(timezone.utc).isoformat(),'_sample':True}
+def sample():
+    days = {
+        TODAY - timedelta(days=i): max(0, (i * 47 % 31 + i // 5) % 13 - 4)
+        for i in reversed(range(365))
+    }
+    return {
+        "sample": True,
+        "days": days,
+        "total": sum(days.values()),
+        "commits": 128,
+        "prs": 8,
+        "issues": 4,
+        "stars": 15,
+        "repos": 9,
+        "followers": 6,
+        "contributed": 3,
+        "years": 1,
+        "languages": Counter(Python=49, JavaScript=22, HTML=14, CSS=9, **{"C#": 6}),
+    }
 
-def fetch_data(cfg):
-    q='''query($login:String!){user(login:$login){name login avatarUrl location createdAt followers{totalCount} repositories(ownerAffiliations:OWNER,first:100,privacy:PUBLIC){totalCount nodes{stargazerCount languages(first:20){edges{size node{name}}}}} contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount color}}} totalCommitContributions totalPullRequestContributions totalIssueContributions} pullRequests{totalCount} issues{totalCount} repositoriesContributedTo(first:100){totalCount}}}'''
-    if not TOKEN or os.getenv('PROFILE_OFFLINE') == '1': return sample_data(cfg)
+
+def graph(query, **variables):
+    payload = json.dumps(
+        {"query": query, "variables": {"login": USER, **variables}}
+    ).encode()
+    result = json.loads(
+        fetch("https://api.github.com/graphql", payload, os.environ["GITHUB_TOKEN"])
+    )
+    if result.get("errors"):
+        raise ValueError(result["errors"][0]["message"])
+    return result["data"]["user"]
+
+
+def github_data():
+    if not os.getenv("GITHUB_TOKEN") or OFFLINE:
+        return sample()
     try:
-        body=json.dumps({'query':q,'variables':{'login':USERNAME}}).encode()
-        req=urllib.request.Request('https://api.github.com/graphql',data=body,headers={'Authorization':f'Bearer {TOKEN}','Content-Type':'application/json','User-Agent':'profile-cards-renderer'})
-        with urllib.request.urlopen(req,timeout=30) as r: d=json.loads(r.read())
-        if d.get('errors') or not d.get('data',{}).get('user'): raise RuntimeError(str(d.get('errors') or 'user not found'))
-        u=d['data']['user']; u['_sample']=False; return u
-    except Exception as e:
-        print('GitHub API unavailable; using clearly labelled sample data:',e)
-        return sample_data(cfg)
+        user = graph("""query($login:String!){user(login:$login){createdAt followers{totalCount}
+          pullRequests{totalCount} issues{totalCount} repositoriesContributedTo{totalCount}
+          contributionsCollection{totalCommitContributions contributionCalendar{
+          totalContributions weeks{contributionDays{date contributionCount}}}}}}""")
+        cursor = None
+        stars = repos = 0
+        languages = Counter()
+        while True:
+            batch = graph(
+                """query($login:String!,$cursor:String){user(login:$login){
+              repositories(first:50,after:$cursor,ownerAffiliations:OWNER,privacy:PUBLIC){
+              pageInfo{endCursor hasNextPage} nodes{name stargazerCount languages(first:100){
+              pageInfo{endCursor hasNextPage} edges{size node{name}}}}}}}""",
+                cursor=cursor,
+            )["repositories"]
+            for repo in batch["nodes"]:
+                repos += 1
+                stars += repo["stargazerCount"]
+                page = repo["languages"]
+                while True:
+                    for edge in page["edges"]:
+                        languages[edge["node"]["name"]] += edge["size"]
+                    if not page["pageInfo"]["hasNextPage"]:
+                        break
+                    page = graph(
+                        """query($login:String!,$name:String!,$cursor:String!){
+                      user(login:$login){repository(name:$name){languages(first:100,after:$cursor){
+                      pageInfo{endCursor hasNextPage} edges{size node{name}}}}}}""",
+                        name=repo["name"],
+                        cursor=page["pageInfo"]["endCursor"],
+                    )["repository"]["languages"]
+            if not batch["pageInfo"]["hasNextPage"]:
+                break
+            cursor = batch["pageInfo"]["endCursor"]
+        collection = user["contributionsCollection"]
+        cal = collection["contributionCalendar"]
+        days = {
+            date.fromisoformat(d["date"]): d["contributionCount"]
+            for week in cal["weeks"]
+            for d in week["contributionDays"]
+            if d["date"] <= TODAY.isoformat()
+        }
+        born = date.fromisoformat(user["createdAt"][:10])
+        years = (
+            TODAY.year - born.year - ((TODAY.month, TODAY.day) < (born.month, born.day))
+        )
+        return {
+            "sample": False,
+            "days": days,
+            "total": cal["totalContributions"],
+            "stars": stars,
+            "repos": repos,
+            "commits": collection["totalCommitContributions"],
+            "followers": user["followers"]["totalCount"],
+            "prs": user["pullRequests"]["totalCount"],
+            "issues": user["issues"]["totalCount"],
+            "contributed": user["repositoriesContributedTo"]["totalCount"],
+            "years": years,
+            "languages": languages,
+        }
+    except (OSError, KeyError, ValueError, TypeError) as err:
+        print(f"GitHub data unavailable ({err}). Rendering labelled sample statistics.")
+        return sample()
 
-def fetch_avatar(url):
-    try:
-        from PIL import Image
-        import io
-        b=request(url,timeout=4); im=Image.open(io.BytesIO(b)).convert('RGB'); im.thumbnail((220,220))
-        out=io.BytesIO(); im.save(out,format='PNG'); return 'data:image/png;base64,'+base64.b64encode(out.getvalue()).decode(), im
-    except Exception: return '', None
 
-def font_data(chars):
-    """Download @fontsource WOFF2, subset exactly to characters rendered by this card."""
-    if os.getenv('PROFILE_OFFLINE') == '1': return {}
-    result={}
+def avatar():
     try:
-        from fontTools.ttLib import TTFont
-        from fontTools.subset import Subsetter, Options
-        urls={'Bricolage500':'https://cdn.jsdelivr.net/npm/@fontsource/bricolage-grotesque@5.2.6/files/bricolage-grotesque-latin-500-normal.woff2','Bricolage700':'https://cdn.jsdelivr.net/npm/@fontsource/bricolage-grotesque@5.2.6/files/bricolage-grotesque-latin-700-normal.woff2','Bricolage800':'https://cdn.jsdelivr.net/npm/@fontsource/bricolage-grotesque@5.2.6/files/bricolage-grotesque-latin-800-normal.woff2','Fragment':'https://cdn.jsdelivr.net/npm/@fontsource/fragment-mono@5.2.6/files/fragment-mono-latin-400-normal.woff2'}
-        for name,url in urls.items():
-            try:
-                if name not in FONT_RAW: FONT_RAW[name]=request(url,timeout=4)
-                f=TTFont(__import__('io').BytesIO(FONT_RAW[name])); cmap=f.getBestCmap(); hmtx=f['hmtx'].metrics; upm=f['head'].unitsPerEm
-                FONT_METRICS[name]={'cmap':cmap,'hmtx':hmtx,'upm':upm}
-                opts=Options(); opts.flavor='woff2'; sub=Subsetter(options=opts); sub.populate(text=chars); sub.subset(f); buf=__import__('io').BytesIO(); f.save(buf); result[name]=base64.b64encode(buf.getvalue()).decode()
-            except Exception as e: print('Font fallback for',name,e)
-    except Exception as e: print('fontTools unavailable; using system font stack',e)
+        raw = fetch(f"https://avatars.githubusercontent.com/{USER}?s=256")
+    except OSError:
+        cached = PROFILE / f"{USER}-avatar.jpg"
+        if not cached.is_file():
+            return None
+        raw = cached.read_bytes()
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            return ImageOps.fit(image.convert("RGB"), (224, 224))
+    except (OSError, ValueError):
+        return None
+
+
+def image_uri(image):
+    buf = io.BytesIO()
+    image.save(buf, format="JPEG", quality=87)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def font_path(weight):
+    name = "fragment-mono" if weight == 400 else "bricolage-grotesque"
+    return PROFILE / "fonts" / f"{name}-latin-{weight}-normal.woff"
+
+
+@lru_cache
+def widths(weight):
+    with TTFont(font_path(weight)) as font:
+        metrics = font["hmtx"].metrics
+        return {
+            cp: metrics[glyph][0] / font["head"].unitsPerEm
+            for cp, glyph in font.getBestCmap().items()
+        }
+
+
+def width(value, size, weight):
+    return size * sum(widths(weight).get(ord(c), 0.60) for c in str(value))
+
+
+def text(x, y, value, size=18, color=PAPER, weight=500, anchor="start", maxw=None):
+    value = str(value)
+    if maxw:
+        size = min(size, size * maxw / max(1, width(value, size, weight)))
+    return (
+        f'<text x="{x}" y="{y}" font-family="{"Fragment" if weight == 400 else "Bricolage"}" '
+        f'font-size="{size:.2f}" font-weight="{weight}" fill="{color}" text-anchor="{anchor}" '
+        f'textLength="{width(value, size, weight):.2f}" lengthAdjust="spacingAndGlyphs">{esc(value)}</text>'
+    )
+
+
+def lines(value, maxw, size=18, weight=500):
+    result = []
+    for word in value.split():
+        if result and width(result[-1] + " " + word, size, weight) <= maxw:
+            result[-1] += " " + word
+        else:
+            result.append(word)
     return result
 
-def esc(s): return html.escape(str(s),quote=True)
-def measure_text_width(s,size=18,family='B',weight=500):
-    key='Fragment' if family=='M' else ('Bricolage800' if weight>=800 else 'Bricolage700' if weight>=700 else 'Bricolage500')
-    metric=FONT_METRICS.get(key)
-    if not metric: return None
-    units=0
-    for ch in str(s):
-        glyph=metric['cmap'].get(ord(ch),'.notdef'); units+=metric['hmtx'].get(glyph,(metric['upm']//2,0))[0]
-    return units/metric['upm']*size
 
-def text(x,y,s,size=18,color=None,family='B',weight=500,anchor='start',extra=''):
-    fam='Fragment, Courier New, monospace' if family=='M' else 'Bricolage, Arial, sans-serif'
-    measured=measure_text_width(s,size,family,weight)
-    fit=f' textLength="{measured:.2f}" lengthAdjust="spacingAndGlyphs"' if measured is not None else ''
-    return f'<text x="{x}" y="{y}" font-family="{fam}" font-size="{size}" font-weight="{weight}" fill="{color or COLORS["text"]}" text-anchor="{anchor}"{fit} {extra}>{esc(s)}</text>'
-def rect(x,y,w,h,fill='none',rx=12,stroke='none',sw=1,extra=''):
-    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" {extra}/>'
-def staticify(svg):
-    try:
-        root=ET.fromstring(svg)
-        def walk(parent):
-            for child in list(parent):
-                tag=child.tag.split('}')[-1]
-                if tag in ('animate','animateTransform','animateMotion'):
-                    if tag=='animateMotion':
-                        path=child.attrib.get('path',''); nums=re.findall(r'[-+]?(?:\d*\.)?\d+',path)
-                        if len(nums)>=2: parent.set('transform',f'translate({nums[-2]} {nums[-1]})')
-                    elif tag=='animateTransform':
-                        vals=child.attrib.get('values','').split(';'); last=vals[-1] if vals else ''
-                        typ=child.attrib.get('type','translate'); parent.set('transform',f'{typ}({last})')
-                    else:
-                        vals=child.attrib.get('values','').split(';'); last=vals[-1] if vals else child.attrib.get('to')
-                        if last is not None: parent.set(child.attrib.get('attributeName','opacity'),last)
-                    parent.remove(child)
-                else: walk(child)
-        walk(root)
-        return ET.tostring(root,encoding='unicode')
-    except Exception: return svg
+def rect(x, y, w, h, fill, rx=0, stroke="none"):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}"/>'
 
-def base_svg(w,h,title,fonts,body,defs=''):
-    visible=' '.join(re.findall(r'<text[^>]*>(.*?)</text>',body,re.S))
-    visible=re.sub(r'<[^>]+>','',html.unescape(visible))+title
-    card_fonts=font_data(visible)
-    faces=''
-    for name,fam,weight in [('Bricolage500','Bricolage',500),('Bricolage700','Bricolage',700),('Bricolage800','Bricolage',800),('Fragment','Fragment',400)]:
-        if name in card_fonts: faces+=f"@font-face{{font-family:'{fam}';font-weight:{weight};src:url(data:font/woff2;base64,{card_fonts[name]}) format('woff2')}}"
-    motion='@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}animate,animateTransform,animateMotion{display:none!important}}'
-    if STATIC: motion+='*{animation:none!important;transition:none!important}'
-    style=f'<style>{faces}*{{box-sizing:border-box}}text{{dominant-baseline:auto}}.mono{{font-family:Fragment,monospace}}.title{{font-family:Bricolage,sans-serif;font-weight:800}}{motion}</style>'
-    svg=f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{esc(title)}"><title>{esc(title)}</title>{style}<defs>{defs}<linearGradient id="bg" x2="1" y2="1"><stop stop-color="#15171A"/><stop offset="1" stop-color="#0F1012"/></linearGradient><linearGradient id="scanGrad" x1="0" x2="1"><stop stop-color="#FFFFFF" stop-opacity="0"/><stop offset=".5" stop-color="#FFFFFF" stop-opacity=".85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient><linearGradient id="gold" x2="0.9" y2="1"><stop stop-color="#FFF0A6"/><stop offset=".45" stop-color="#FFD45C"/><stop offset="1" stop-color="#B56A24"/></linearGradient><linearGradient id="warm" x2="1" y2="1"><stop stop-color="#FFD45C"/><stop offset=".5" stop-color="#FF8A3D"/><stop offset="1" stop-color="#8FD694"/></linearGradient><filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="5"/><feOffset dy="5"/><feComponentTransfer><feFuncA type="linear" slope=".35"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><clipPath id="card"><rect x="1" y="1" width="{w-2}" height="{h-2}" rx="18"/></clipPath></defs>{rect(1,1,w-2,h-2,'url(#bg)',18,COLORS['border'],2)}<g clip-path="url(#card)">{body}</g></svg>'''
-    return staticify(svg) if STATIC else svg
 
-def shell(title,w,h,subtitle='PROFILE / 2026'):
-    if SAMPLE: subtitle='SAMPLE DATA · '+subtitle
-    return rect(1,1,w-2,h-2,'url(#bg)',18,COLORS['border'],2)+text(34,42,title,25,COLORS['text'],'B',800)+text(w-34,40,subtitle,11,COLORS['muted'],'M',400,'end')
-def contribution_days(data):
-    weeks=data.get('contributionsCollection',{}).get('contributionCalendar',{}).get('weeks',[])
-    return [d for w in weeks for d in w.get('contributionDays',[])]
-def metrics(data):
-    repos=data.get('repositories',{}).get('nodes',[])
-    return {'repos':data.get('repositories',{}).get('totalCount',0),'stars':sum(x.get('stargazerCount',0) for x in repos),'followers':data.get('followers',{}).get('totalCount',0),'commits':data.get('contributionsCollection',{}).get('totalCommitContributions',0),'prs':data.get('pullRequests',{}).get('totalCount',0),'issues':data.get('issues',{}).get('totalCount',0),'total':data.get('contributionsCollection',{}).get('contributionCalendar',{}).get('totalContributions',0),'contributed':data.get('repositoriesContributedTo',{}).get('totalCount',0)}
-def streak_info(days):
-    ds={d['date']:int(d.get('contributionCount',0)) for d in days}; today=date.today(); cur=0; d=today
-    if ds.get(d.isoformat(),0)==0: d-=timedelta(days=1)
-    current_end=d.isoformat() if ds.get(d.isoformat(),0)>0 else None
-    while ds.get(d.isoformat(),0)>0: cur+=1; d-=timedelta(days=1)
-    current_start=(d+timedelta(days=1)).isoformat() if cur else None
-    best=run=0; best_start=best_end=None; run_start=None
-    for k,v in sorted(ds.items()):
-        if v: 
-            if run==0: run_start=k
-            run+=1
-            if run>best: best=run; best_start=run_start; best_end=k
-        else: run=0
-    return cur,best,best_start,best_end,current_start,current_end
+def circle(x, y, r, fill, extra=""):
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" {extra}/>'
 
-def icon_paths():
-    cache=PROFILE/'icons.json'
-    try: paths=json.loads(cache.read_text(encoding='utf-8')) if cache.exists() else {}
-    except Exception: paths={}
-    names=['python','flask','javascript','html5','css3','c','cplusplus','csharp','unity','git','github','sqlite','react','nodejs','docker','linux','figma','visualstudiocode','leetcode','codechef','geeksforgeeks','hackerrank','linkedin','gmail','typescript','tailwindcss','bootstrap','vite','npm','postgresql','mysql','mongodb','redis','postman','githubactions','ubuntu','blender','canva','notion','markdown','pandas','numpy','opencv','pytorch','tensorflow']
-    for n in names:
-        try:
-            if os.getenv('PROFILE_OFFLINE') == '1': break
-            raw=request(f'https://cdn.jsdelivr.net/npm/simple-icons@v15/icons/{n}.svg',timeout=2).decode()
-            m=re.search(r'<path[^>]*d="([^"]+)"',raw)
-            if m: paths[n]=m.group(1)
-        except Exception: pass
-    (PROFILE/'icons.json').write_text(json.dumps(paths,indent=2),encoding='utf-8')
-    return paths
 
-def logo(path,x,y,size,color='#17191C',fallback=''):
-    if path: return f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 24 24"><path d="{path}" fill="{color}"/></svg>'
-    label=(fallback or '•')[:2].upper()
-    return f'<text x="{x+size/2}" y="{y+size*.72}" font-family="Arial,sans-serif" font-size="{size*.48}" font-weight="800" fill="{color}" text-anchor="middle">{esc(label)}</text>'
+def path(d, fill="none", stroke="none", sw=1):
+    return f'<path d="{d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"/>'
 
-def header_card(cfg,data,days,fonts,avatar,icons,avatar_image=None):
-    w,h=1280,430; m=metrics(data); body=shell('01 / IDENTITY',w,h,'GITHUB PROFILE')
-    # radial contribution halo
-    weeks=data.get('contributionsCollection',{}).get('contributionCalendar',{}).get('weeks',[])
-    weekly=[sum(int(day.get('contributionCount',0)) for day in week.get('contributionDays',[])) for week in weeks][-52:]
-    for i in range(52):
-        a=2*math.pi*i/52-math.pi/2; x=210+math.cos(a)*151; y=218+math.sin(a)*151; v=weekly[i] if i<len(weekly) else 0; c=HEAT[min(5,int(math.log1p(v)))]
-        body+=f'<rect x="{x-2:.1f}" y="{y-5:.1f}" width="4" height="10" rx="2" fill="{c}" transform="rotate({i*360/52:.1f} {x:.1f} {y:.1f})" opacity=".9"/>'
-    body+=f'<circle cx="210" cy="218" r="174" fill="none" stroke="#555A60" stroke-width="1" stroke-dasharray="4 7"/><circle cx="210" cy="218" r="126" fill="none" stroke="url(#warm)" stroke-width="5" stroke-dasharray="220 12 130 20" style="transform-origin:210px 218px;animation:spin 18s linear infinite"/>'
-    if avatar:
-        body+=f'<defs><clipPath id="avatarClip"><circle cx="210" cy="218" r="112"/></clipPath></defs><image href="{avatar}" x="98" y="106" width="224" height="224" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)"/>'
-        # pixel tiles fly in/out as an overlay
-        for i in range(450):
-            col=i%30; row=i//30; x=99+col*7.45; y=107+row*14.9; dx=((i*37)%300)-150; dy=((i*19)%240)-120
-            try: tile=avatar_image.getpixel((min(avatar_image.width-1,int((col+.5)/30*avatar_image.width)),min(avatar_image.height-1,int((row+.5)/15*avatar_image.height)))) if avatar_image else (HEAT[(i*7)%6])
-            except Exception: tile=HEAT[(i*7)%6]
-            fill=('#%02X%02X%02X'%tile) if isinstance(tile,tuple) else tile
-            body+=f'<rect x="{x:.1f}" y="{y:.1f}" width="7.1" height="14.5" fill="{fill}" opacity=".78"><animate attributeName="opacity" values=".85;0;0;.85" keyTimes="0;.18;.82;1" dur="14s" begin="{(i%37)*-.09:.2f}s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="{dx} {dy};0 0;0 0;{dx} {dy}" keyTimes="0;.22;.78;1" dur="14s" begin="{(i%37)*-.09:.2f}s" repeatCount="indefinite"/></rect>'
-    else: body+=f'<circle cx="210" cy="218" r="112" fill="#30343A"/>'+text(210,225,'CH',38,COLORS['text'],'B',800,'middle')
-    body+=f'<rect x="98" y="106" width="224" height="224" fill="url(#scanGrad)" clip-path="url(#avatarClip)" opacity=".28"><animateTransform attributeName="transform" type="translate" values="-240 0;240 0" dur="4.5s" repeatCount="indefinite"/></rect>' if avatar else ''
-    body+=f'<circle cx="302" cy="309" r="12" fill="{COLORS["sage"]}" stroke="#0F1012" stroke-width="5"/>'
-    # orbiting tech icons
-    for i,n in enumerate(['python','javascript','html5','css3','git','github','csharp','unity']):
-        a=2*math.pi*i/8; x=210+math.cos(a)*174-14; y=218+math.sin(a)*174-14
-        body+=f'<g style="transform-origin:210px 218px;animation:orbit 24s linear infinite;animation-delay:{-i*3}s"><circle cx="{x+14:.1f}" cy="{y+14:.1f}" r="17" fill="#F3EEE6" stroke="#45413C"/>{logo(icons.get(n,''),x,y,28,ICON_COLORS.get(n,'#343A40'),n)}</g>'
-    body+=text(430,104,'~/github $ whoami',15,COLORS['sage'],'M')
-    body+=text(430,185,cfg['display_name'],70,COLORS['text'],'B',800)
-    roles=(cfg['roles']+['BUILDER']*4)[:4]
-    role_css=''.join((f'@keyframes role{i}{{0%,24%{{opacity:1}}25%,100%{{opacity:0}}}}' if i==0 else f'@keyframes role{i}{{0%,{i*25-1}%{{opacity:0}}{i*25}%,{(i+1)*25-1}%{{opacity:1}}{(i+1)*25}%,100%{{opacity:0}}}}')+f'.role{i}{{opacity:0;animation:role{i} 12s steps(1,end) infinite}}' for i in range(4))
-    if STATIC: role_css=''
-    if STATIC: body+=text(434,226,roles[0],17,COLORS['orange'],'M')
+
+def group(body, attrs=""):
+    return f"<g {attrs}>{body}</g>"
+
+
+def at(x, y, body):
+    return group(body, f'transform="translate({x} {y})"')
+
+
+def rule(x, y, x2, y2):
+    return path(f"M{x} {y} L{x2} {y2}", stroke=BORDER)
+
+
+ALIASES = {
+    "Java": "openjdk",
+    "C#": "csharp",
+    "Node.js": "nodedotjs",
+    "VS Code": "visualstudiocode",
+    "Email": "gmail",
+    "GitHub Actions": "githubactions",
+}
+SHORT = {
+    "Data Structures & Algorithms": "DSA",
+    "Object-Oriented Programming": "OOP",
+    "AI-Assisted Development": "AI",
+    "REST APIs": "API",
+    "Open Source": "OSS",
+    "Problem Solving": "PS",
+    "Animation": "FX",
+    "Database systems": "DB",
+    "Web technologies": "WEB",
+    "Multimodal AI": "AI",
+}
+BRAND = {
+    "python": "#3776AB",
+    "c": "#5868A1",
+    "openjdk": "#A03E2F",
+    "javascript": "#8A6611",
+    "html5": "#BF4A28",
+    "css3": "#245F9A",
+    "sqlite": "#176188",
+    "git": "#C64A31",
+    "githubactions": "#2467A8",
+    "linux": "#725B2B",
+    "visualstudiocode": "#1678A8",
+    "pytest": "#2D7595",
+    "leetcode": "#99651B",
+    "postman": "#C4532F",
+    "bootstrap": "#69507C",
+    "react": "#287489",
+    "nodedotjs": "#36703B",
+    "mongodb": "#297440",
+    "mysql": "#336C86",
+    "figma": "#B45237",
+    "blender": "#AB591D",
+    "linkedin": "#176AAF",
+    "gmail": "#AB3933",
+    "geeksforgeeks": "#317547",
+    "hackerrank": "#21743C",
+    "codechef": "#754E36",
+}
+
+
+def logo(label, x, y, size, color=None):
+    key = ALIASES.get(label, label.lower())
+    if key not in ICONS:
+        return text(
+            x + size / 2,
+            y + size * 0.67,
+            SHORT.get(label, label),
+            size * 0.44,
+            color or INK,
+            800,
+            "middle",
+            size * 1.12,
+        )
+    return (
+        f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 24 24">'
+        + path(ICONS[key], color or BRAND.get(key, INK))
+        + "</svg>"
+    )
+
+
+def mark(title, subtitle, w=1280):
+    return (
+        text(36, 51, title, 31, PAPER, 800)
+        + text(w - 36, 46, subtitle, 13, MUTE, 400, "end")
+        + rule(36, 70, w - 36, 70)
+    )
+
+
+def source(d):
+    return "SAMPLE DATA" if d["sample"] else "GITHUB"
+
+
+def gradient(id, stops, radial=False):
+    tag = "radialGradient" if radial else "linearGradient"
+    coords = 'cx=".32" cy=".23" r=".83"' if radial else 'x2="1" y2=".35"'
+    return (
+        f'<{tag} id="{id}" {coords}>'
+        + "".join(
+            f'<stop offset="{i / (len(stops) - 1):.3f}" stop-color="{col}"/>'
+            for i, col in enumerate(stops)
+        )
+        + f"</{tag}>"
+    )
+
+
+def motion(still, animated):
+    if STATIC:
+        return still
+    return group(still, 'class="still"') + group(animated, 'class="moving"')
+
+
+def anim(kind, name, values, duration, extra=""):
+    return (
+        f'<{kind} attributeName="{name}" values="{values}" dur="{duration}s" '
+        f'repeatCount="indefinite" {extra}/>'
+    )
+
+
+def card(w, h, title, body, defs="", css="", fill=BG):
+    chars = defaultdict(set)
+    tree = ET.fromstring("<g>" + defs + body + "</g>")
+    for el in tree.iter("text"):
+        chars[int(el.get("font-weight"))].update(el.text or "")
+    faces = ""
+    for weight, letters in sorted(chars.items()):
+        with TTFont(font_path(weight), recalcTimestamp=False) as font:
+            sub = subset.Subsetter()
+            sub.populate(text="".join(sorted(letters)))
+            sub.subset(font)
+            buf = io.BytesIO()
+            font.save(buf)
+        encoded = base64.b64encode(buf.getvalue()).decode()
+        fam = "Fragment" if weight == 400 else "Bricolage"
+        faces += f"@font-face{{font-family:{fam};font-weight:{weight};src:url(data:font/woff;base64,{encoded}) format('woff')}}"
+    if STATIC:
+        css = ""
+    reduce = (
+        "*{animation:none!important;transition:none!important}.moving,.transient{display:none!important}"
+        ".still{display:inline!important}"
+    )
+    styles = (
+        faces
+        + ".still{display:none}"
+        + css
+        + "@media(prefers-reduced-motion:reduce){"
+        + reduce
+        + "}"
+    )
+    if STATIC:
+        styles += reduce
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+        f'role="img" aria-label="{esc(title, quote=True)}"><title>{esc(title)}</title><style>{styles}</style>'
+        f"<defs>{defs}</defs>"
+        + rect(1, 1, w - 2, h - 2, fill, 18, BORDER)
+        + body
+        + "</svg>\n"
+    )
+
+
+def header(data, photo):
+    cx, cy = 225, 233
+    defs = gradient("warm", [ORANGE, GOLD, GREEN]) + gradient(
+        "glass", ["#3E342C", "#1F2221", BG], True
+    )
+    defs += (
+        '<clipPath id="portrait"><circle cx="225" cy="233" r="96"/></clipPath>'
+        '<clipPath id="portrait-area"><rect x="12" y="22" width="420" height="415" rx="18"/></clipPath>'
+        '<linearGradient id="scan"><stop stop-color="#fff" stop-opacity="0"/>'
+        '<stop offset=".5" stop-color="#fff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+    )
+    body = circle(cx, cy, 191, "url(#glass)") + circle(
+        cx, cy, 172, "none", 'stroke="#535047" stroke-dasharray="2 8"'
+    )
+    weeks = defaultdict(int)
+    for day, count in data["days"].items():
+        weeks[day - timedelta(days=(day.weekday() + 1) % 7)] += count
+    values = ([0] * 52 + list(dict(sorted(weeks.items())).values()))[-52:]
+    for i, value in enumerate(values):
+        level = math.ceil(value / max(1, max(values)) * 5)
+        bar = rect(cx - 2, cy - 122 - level * 3.7, 4, 6 + level * 3.7, HEAT[level], 2)
+        body += group(bar, f'transform="rotate({i * 360 / 52:.2f} {cx} {cy})"')
+    body += circle(
+        cx,
+        cy,
+        105,
+        "none",
+        'class="ring" stroke="url(#warm)" stroke-width="5" stroke-dasharray="400 8 220 32"',
+    )
+    if photo:
+        uri = image_uri(photo)
+        body += f'<image href="{uri}" x="129" y="137" width="192" height="192" clip-path="url(#portrait)" class="photo"/>'
+        tiles = ""
+        for row in range(24):
+            for col in range(24):
+                if math.hypot(col - 11.5, row - 11.5) > 12:
+                    continue
+                i = row * 24 + col
+                rgb = photo.getpixel(
+                    (int((col + 0.5) * 224 / 24), int((row + 0.5) * 224 / 24))
+                )
+                tile = rect(
+                    129 + col * 8,
+                    137 + row * 8,
+                    8.25,
+                    8.25,
+                    "#{:02x}{:02x}{:02x}".format(*rgb),
+                    1,
+                )
+                tiles += group(
+                    tile,
+                    f'class="tile" style="--dx:{i * 37 % 171 - 85}px;--dy:{i * 19 % 165 - 82}px;--r:{i * 41 % 181 - 90}deg"',
+                )
+        body += group(tiles, 'class="transient" clip-path="url(#portrait-area)"')
+        body += group(
+            group(rect(125, 137, 38, 192, "url(#scan)"), 'class="sweep"'),
+            'class="transient" clip-path="url(#portrait)"',
+        )
     else:
-        body+=f'<style>{role_css}@media(prefers-reduced-motion:reduce){{.role0{{opacity:1!important}}.role1,.role2,.role3{{opacity:0!important}}}}</style>'
-        for i,role in enumerate(roles): body+=f'<text class="role{i}" x="434" y="226" font-family="Fragment, Courier New, monospace" font-size="17" fill="{COLORS["orange"]}">{esc(role)}</text>'
-    body+=f'<rect x="650" y="208" width="9" height="22" fill="{COLORS["orange"]}"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>'
-    body+=text(434,272,'⌖  '+cfg['location'],16,COLORS['muted'],'B')
-    body+=text(434,302,'▤  '+cfg['college']+'  ·  '+cfg['college_years'],15,COLORS['muted'],'B')
-    body+=text(434,332,'↗  Learning: '+', '.join(cfg['learning'][:3]),14,COLORS['muted'],'B')
-    labels=[('FOLLOWERS',m['followers']),('STARS',m['stars']),('REPOS',m['repos']),('CONTRIBUTIONS',m['total'])]
-    for i,(lab,val) in enumerate(labels):
-        x=435+i*190; body+=text(x,382,f'{val:,}',26,COLORS['text'],'B',800)+text(x,402,lab,10,COLORS['muted'],'M')
-    body+=rect(434,405,232,20,COLORS['orange'],10)+text(550,419,'◉  PROFILE VIEWS · KOMAREV',10,'#17191C','M',400,'middle')
-    defs='''<style>@keyframes spin{to{transform:rotate(360deg)}}@keyframes orbit{to{transform:rotate(360deg)}}@keyframes scan{0%{transform:translateX(-250px)}100%{transform:translateX(250px)}}</style>'''
-    return base_svg(w,h,'GitHub profile header',fonts,body,defs)
+        body += circle(cx, cy, 96, "#282622") + text(
+            cx, cy + 23, "CE", 70, GOLD, 800, "middle"
+        )
+    for i, name in enumerate(
+        ["Python", "Flask", "React", "Git", "GitHub", "SQLite", "C#", "Unity"]
+    ):
+        a = i * math.tau / 8
+        x, y = cx + 172 * math.cos(a), cy + 172 * math.sin(a)
+        body += group(
+            at(
+                x,
+                y,
+                group(
+                    circle(0, 0, 17, PAPER) + logo(name, -9, -9, 18), 'class="upright"'
+                ),
+            ),
+            'class="orbit"',
+        )
+    body += circle(300, 304, 11, GREEN, 'stroke="#151615" stroke-width="4"')
+    body += rule(454, 43, 454, 423) + text(491, 68, "~/github $ whoami", 16, GREEN, 400)
+    body += text(1232, 67, "@" + USER, 16, MUTE, 400, "end") + text(
+        487, 146, CFG["display_name"], 70, PAPER, 800
+    )
+    body += text(491, 196, CFG["tagline"], 26, GOLD, 500)
+    rolecss = ""
+    for i, role in enumerate(CFG["roles"]):
+        size = 21
+        length = width(role, size, 400)
+        defs += f'<clipPath id="typing{i}">{rect(490, 213, length + 3, 34, "white")}</clipPath>'
+        letter_css = f"steps({len(role)},end)"
+        rolecss += (
+            f"#typing{i} rect{{transform-origin:490px 0;animation:reveal 14s {letter_css} {-14 + i * 3.5}s infinite}}"
+            f".r{i}{{animation:role 14s steps(1,end) {-14 + i * 3.5}s infinite}}"
+            f".c{i}{{animation:cursor{i} 14s {letter_css} {-14 + i * 3.5}s infinite}}"
+            f"@keyframes cursor{i}{{0%,25%,100%{{transform:translateX(0)}}11%,22%{{transform:translateX({length:.1f}px)}}}}"
+        )
+        if not STATIC:
+            typed = group(
+                text(491, 238, role, size, ORANGE, 400), f'clip-path="url(#typing{i})"'
+            )
+            body += group(
+                typed + group(rect(492, 219, 10, 23, ORANGE), f'class="c{i}"'),
+                f'class="r{i} moving"',
+            )
+    still_role = text(491, 238, CFG["roles"][0], 21, ORANGE, 400)
+    body += still_role if STATIC else group(still_role, 'class="still"')
+    pictos = [
+        "M8 17Q0 8 3 5Q7 -1 12 4Q17 8 8 17ZM8 6v2",
+        "M0 6l8 -4 8 4 -8 4zM3 9v4q5 4 10 0V9",
+        "M0 15l6 -6 4 3 6 -9m-5 0h5v5",
+    ]
+    for i, label in enumerate(
+        [
+            CFG["location"],
+            CFG["college"] + " · " + CFG["degree"],
+            "Learning " + ", ".join(CFG["learning"][:3]),
+        ]
+    ):
+        y = 278 + 29 * i
+        body += at(491, y - 14, path(pictos[i], stroke=MUTE, sw=1.5)) + text(
+            518, y, label, 17, PAPER, 500, maxw=705
+        )
+    body += rule(491, 359, 1092, 359) + text(
+        1232, 363, source(data), 12, MUTE, 400, "end"
+    )
+    for i, (key, label) in enumerate(
+        [
+            ("followers", "followers"),
+            ("stars", "stars"),
+            ("repos", "public repos"),
+            ("total", "yearly contributions"),
+        ]
+    ):
+        x = 491 + i * 181
+        body += text(x, 402, f"{data[key]:,}", 32, PAPER, 800) + text(
+            x, 427, label, 13, MUTE, 400
+        )
+    body += text(cx, 446, source(data) + " / 52 WEEKS", 12, MUTE, 400, "middle")
+    css = (
+        ".ring,.orbit{transform-origin:225px 233px;animation:orbit 36s linear infinite}.ring{animation-duration:16s}"
+        ".upright{animation:counter 36s linear infinite}@keyframes counter{to{transform:rotate(-360deg)}}"
+        "@keyframes orbit{to{transform:rotate(360deg)}}.photo{animation:photo 14s infinite}"
+        "@keyframes photo{0%,9%,97%,100%{opacity:0}23%,81%{opacity:1}}"
+        ".tile{transform-box:fill-box;transform-origin:center;animation:tile 14s ease-in-out infinite}"
+        "@keyframes tile{0%,100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--r))}"
+        "10%,85%{opacity:1;transform:none}23%,80%{opacity:0;transform:none}92%{opacity:1}}"
+        ".sweep{animation:sweep 14s infinite}@keyframes sweep{0%,32%,100%{opacity:0;transform:translateX(-40px)}"
+        "36%{opacity:.42}44%,99%{opacity:0;transform:translateX(230px)}}"
+        "@keyframes reveal{0%,25%,100%{transform:scaleX(0)}11%,22%{transform:scaleX(1)}}"
+        "@keyframes role{0%,24%{opacity:1}25%,100%{opacity:0}}"
+    ) + rolecss
+    return card(1280, 468, CFG["name"] + " · " + CFG["tagline"], body, defs, css)
 
-def about_card(cfg,fonts,avatar):
-    w,h=1280,470; body=shell('02 / ABOUT — A LITTLE CHAT',w,h,'MESSAGES / 22s LOOP')
-    body+=rect(28,58,1224,48,'#1B1E22',12)+text(88,88,cfg['display_name'],16,COLORS['text'],'B',700)+text(88,104,'online · usually replies in a commit',11,COLORS['sage'],'M')
-    if avatar: body+=f'<image href="{avatar}" x="42" y="65" width="34" height="34" clip-path="circle(17px at 17px 17px)"/>'
-    body+=f'<circle cx="78" cy="93" r="6" fill="{COLORS["sage"]}" stroke="#1B1E22" stroke-width="2"/>'
-    msgs=[('What are you building?','Turning ideas into useful software.'),('What is your playground?','Python, Flask, Unity and the web.'),('What are you learning?','DSA, full-stack development and AI.'),('What drives you?','Building things, breaking them, learning and improving.')]
-    y=146
-    for i,(q,a) in enumerate(msgs):
-        delay=i*5.0
-        body+=rect(48,y,480,42,'#292D32',14)+text(68,y+27,q,17,COLORS['text'],'B')
-        body+=f'<g opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.86;1" dur="22s" begin="{delay}s" repeatCount="indefinite"/>{rect(750,y+52,480,42,COLORS['orange'],14)}{text(772,y+79,a,17,'#17191C','B',700)}</g>'
-        body+=f'<g><animate attributeName="opacity" values="0;1;0" keyTimes="0;.2;1" dur="22s" begin="{delay}s" repeatCount="indefinite"/><circle cx="70" cy="{y+21}" r="3" fill="#A29C94"><animate attributeName="cy" values="{y+21};{y+14};{y+21}" dur=".6s" repeatCount="indefinite"/></circle><circle cx="84" cy="{y+21}" r="3" fill="#A29C94"><animate attributeName="cy" values="{y+21};{y+14};{y+21}" dur=".6s" begin=".15s" repeatCount="indefinite"/></circle><circle cx="98" cy="{y+21}" r="3" fill="#A29C94"><animate attributeName="cy" values="{y+21};{y+14};{y+21}" dur=".6s" begin=".3s" repeatCount="indefinite"/></circle></g>'
-        y+=78
-    return base_svg(w,h,'About me chat',fonts,body)
 
-def tech_card(cfg,fonts,icons):
-    w,h=1280,520; body=shell('03 / TECH STACK',w,h,'TOOLS I USE & EXPLORE')
-    groups=[('BUILD','python javascript typescript html5 css3 tailwindcss bootstrap react nodejs flask vite npm',COLORS['orange']),('ENGINEER','c cplusplus csharp unity sqlite postgresql mysql mongodb redis docker git githubactions',COLORS['sage']),('DESIGN & PRACTICE','linux ubuntu visualstudiocode figma blender canva notion markdown pandas numpy opencv pytorch',COLORS['butter'])]
-    for gi,(label,names,col) in enumerate(groups):
-        yy=120+gi*128; body+=text(42,yy-22,label,12,col,'M')
-        body+=f'<ellipse cx="640" cy="{yy+20}" rx="530" ry="42" fill="none" stroke="#45413C" stroke-width="1.4" stroke-dasharray="5 8" transform="rotate({[-7,7,-7][gi]} 640 {yy+20})"/>'
-        for i,n in enumerate(names.split()):
-            a=2*math.pi*i/len(names.split())+gi*.7; x=640+math.cos(a)*510; y=yy+20+math.sin(a)*29; delay=-i*.38-gi
-            body+=f'<g transform="translate({x:.1f} {y:.1f})"><animateTransform attributeName="transform" type="translate" values="{x:.1f} {y+8:.1f};{x:.1f} {y-7:.1f};{x:.1f} {y+8:.1f}" dur="5s" begin="{delay}s" repeatCount="indefinite"/><animate attributeName="opacity" values=".62;1;.62" dur="5s" begin="{delay}s" repeatCount="indefinite"/><circle r="30" fill="#F3EEE6" stroke="#B7AD9E" stroke-width="2" filter="url(#shadow)"/><ellipse cx="-6" cy="-12" rx="12" ry="6" fill="#FFF" opacity=".7"/>{logo(icons.get(n,''),-14,-14,28,ICON_COLORS.get(n,'#343A40'),n)}</g>'
-    body+=text(640,493,'36 TOOLS  ·  LEARN BY BUILDING',11,COLORS['muted'],'M',400,'middle')
-    return base_svg(w,h,'Tech stack',fonts,body)
+def about(photo):
+    body = mark("About me", "MESSAGES")
+    body += circle(58, 110, 20, "#35332E")
+    defs = '<clipPath id="mini"><circle cx="58" cy="110" r="19"/></clipPath>'
+    if photo:
+        body += f'<image href="{image_uri(photo)}" x="39" y="91" width="38" height="38" clip-path="url(#mini)"/>'
+    else:
+        body += text(58, 116, "CE", 16, GOLD, 800, "middle")
+    body += (
+        circle(73, 124, 5, GREEN)
+        + text(91, 108, CFG["name"], 20, PAPER, 700)
+        + text(91, 130, "online · usually replies in a commit", 13, GREEN, 400)
+    )
+    messages = [
+        "What are you studying?",
+        CFG["degree"] + " at " + CFG["college"] + ".",
+        "What are you learning?",
+        "Python, Flask, HTML, CSS, JavaScript and data structures & algorithms.",
+        "How do you practice?",
+        "I solve DSA problems on LeetCode and sync my solutions with LeetHub.",
+        "What else are you exploring?",
+        "Git, GitHub and open source development. I learn by building projects.",
+    ]
+    css = "@keyframes bounce{50%{transform:translateY(-4px)}}.dot{animation:bounce .6s infinite alternate}"
+    for i, msg in enumerate(messages):
+        w = width(msg, 18, 500) + 37
+        y = 153 + i * 43
+        x = 1244 - w if i % 2 else 38
+        bubble = rect(x, y, w, 37, ORANGE if i % 2 else "#282B2D", 15) + text(
+            x + 18, y + 25, msg, 18, INK if i % 2 else PAPER
+        )
+        body += group(bubble, f'class="msg{i}"')
+        dots = "".join(
+            group(
+                circle(x + 19 + j * 10, y + 20, 3, MUTE),
+                f'class="dot" style="animation-delay:{j * 0.12}s"',
+            )
+            for j in range(3)
+        )
+        body += group(
+            rect(x, y, 59, 37, "#282B2D", 15) + dots, f'class="typing{i} transient"'
+        )
+        start, end = i * 9, i * 9 + 5
+        css += (
+            f".msg{i}{{animation:msg{i} 22s infinite}}.typing{i}{{animation:typing{i} 22s steps(1,end) infinite}}"
+            f"@keyframes msg{i}{{0%,{end}%{{opacity:0}}{end + 1}%,97%{{opacity:1}}100%{{opacity:0}}}}"
+            f"@keyframes typing{i}{{{'' if start == 0 else '0%{opacity:0}'}{start}%{{opacity:1}}{end}%,100%{{opacity:0}}}}"
+        )
+    return card(1280, 512, "About " + CFG["name"], body, defs, css)
 
-def rank_for(m):
-    score=m['commits']+m['prs']*5+m['issues']*2+m['stars']*10+m['followers']*2+m['repos']*5
-    return 'S' if score>=1000 else 'A+' if score>=500 else 'A' if score>=250 else 'A-' if score>=100 else 'B+' if score>=50 else 'B'
 
-def stats_card(cfg,data,fonts):
-    w,h=630,340; m=metrics(data); body=shell('04A / GITHUB STATS',w,h,'LIVE API')
-    vals=[('COMMITS',m['commits']),('PULL REQUESTS',m['prs']),('ISSUES',m['issues']),('STARS',m['stars']),('FOLLOWERS',m['followers']),('REPOSITORIES',m['repos'])]
-    maxv=max([v for _,v in vals]+[1]);
-    for i,(lab,v) in enumerate(vals):
-        x=42+(i%3)*194; y=100+(i//3)*112; height=82*math.log1p(v)/math.log1p(maxv)
-        body+=f'<path d="M{x} {y+35} l16 -10 112 0 16 10 -16 10 -112 0z" fill="#31363B"/><path d="M{x} {y+35} l16 10 v{height:.1f} l-16 -10z" fill="#9B5C2B"/><path d="M{x+16} {y+45} l112 0 v{height:.1f} h-112z" fill="#FF8A3D" opacity=".75"/><path d="M{x} {y+35} l16 -10 112 0 16 10 -16 10 -112 0z" fill="url(#gold)"/>'
-        body+=text(x+80,y+22,f'{v:,}',22,COLORS['text'],'B',800,'middle')+text(x+80,y+height+70,lab,10,COLORS['muted'],'M',400,'middle')
-    body+=text(42,315,f'CONTRIBUTED TO {m["contributed"]:,} REPOSITORIES',10,COLORS['muted'],'M')+text(570,315,'RANK  A',15,COLORS['butter'],'M',400,'end')
-    body+=f'<circle cx="550" cy="82" r="27" fill="url(#gold)" stroke="#FFF0A6" stroke-width="2" style="transform-origin:550px 82px"><animateTransform attributeName="transform" type="scale" values="1 1;.08 1;1 1" dur="6s" repeatCount="indefinite"/></circle>'+text(550,91,rank_for(m),20,'#35230F','B',800,'middle')
-    return base_svg(w,h,'GitHub stats',fonts,body)
+def tech():
+    body = mark("Tech stack", "TOOLS, SKILLS & PROJECT TECHNOLOGIES")
+    defs = gradient("pearl", ["#FFFFFF", "#F8F1E2", "#DAD1C3", "#B7AD9E"], True)
+    defs += '<filter id="shadow" x="-.4" y="-.4" width="1.8" height="2"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".5"/></filter>'
+    for index, (label, names) in enumerate(CFG["stack"].items()):
+        cx, cy = 216 + index * 424, 197
+        if index:
+            body += rule(cx - 212, 91, cx - 212, 484)
+        body += text(cx, 108, label, 18, ACCENTS[index], 400, "middle")
+        layers = ["", ""]
+        base_layers = ["", ""]
+        for i, name in enumerate(names):
+            symbol = f"tool{index}_{i}"
+            defs += (
+                f'<g id="{symbol}">'
+                + circle(
+                    0, 0, 18, "url(#pearl)", 'stroke="#BDAD99" filter="url(#shadow)"'
+                )
+                + logo(name, -10, -10, 20)
+                + '<ellipse cx="-6" cy="-11" rx="5" ry="2" fill="white" opacity=".7"/></g>'
+            )
+            direction = (-1) ** index
+            angles = [
+                math.tau * (i / len(names) + direction * j / 48) for j in range(49)
+            ]
+            points = [
+                (cx + 160 * math.cos(a), cy + 37 * math.sin(a) - 17 * math.cos(a))
+                for a in angles
+            ]
+            scales = [0.78 + 0.24 * math.sin(a) for a in angles]
+            opacity = [0.78 + 0.22 * math.sin(a) for a in angles]
+            use = f'<use href="#{symbol}"/>'
+            base = at(*points[0], group(use, f'transform="scale({scales[0]})"'))
+            base_layers[int(math.sin(angles[0]) >= 0)] += base
+            for front in (0, 1):
+                visible = ";".join(
+                    "visible" if int(math.sin(a) >= 0) == front else "hidden"
+                    for a in angles
+                )
+                show = anim("animate", "visibility", visible, 24, 'calcMode="discrete"')
+                travel = anim(
+                    "animateTransform",
+                    "transform",
+                    ";".join(f"{x:.1f} {y:.1f}" for x, y in points),
+                    24,
+                    'type="translate"',
+                )
+                scale = anim(
+                    "animateTransform",
+                    "transform",
+                    ";".join(f"{v:.3f}" for v in scales),
+                    24,
+                    'type="scale"',
+                )
+                glow = anim(
+                    "animate", "opacity", ";".join(f"{v:.3f}" for v in opacity), 24
+                )
+                layers[front] += group(travel + show + group(scale + glow + use))
+        rail = f'<ellipse cx="{cx}" cy="{cy}" rx="162" ry="37" transform="rotate(-6 {cx} {cy})" fill="none" stroke="#514C44"/>'
+        hub = circle(cx, cy, 29, "#232424", 'stroke="#514C44"') + logo(
+            ["Flask", "Git", "Unity"][index], cx - 13, cy - 13, 26, ACCENTS[index]
+        )
+        body += (
+            rail
+            + motion(base_layers[0], layers[0])
+            + hub
+            + motion(base_layers[1], layers[1])
+        )
+        for i, name in enumerate(names):
+            x, y = cx - 187 + (i // 6) * 192, 293 + (i % 6) * 34
+            body += logo(name, x, y - 13, 17, ACCENTS[index]) + text(
+                x + 24, y, name, 16, PAPER, 500, maxw=158
+            )
+    return card(1280, 500, "Tech stack", body, defs)
 
-def languages_card(data,fonts):
-    w,h=630,340; body=shell('04B / LANGUAGES',w,h,'BY REPOSITORY BYTES')
-    c=Counter()
-    for repo in data.get('repositories',{}).get('nodes',[]):
-        for e in repo.get('languages',{}).get('edges',[]): c[e['node']['name']]+=e['size']
-    if not c: c.update({'Python':38,'JavaScript':26,'C#':18,'HTML':11,'CSS':7})
-    total=sum(c.values()) or 1; items=c.most_common(6); colors=[COLORS['orange'],COLORS['sage'],COLORS['butter'],COLORS['blush'],'#B8B0A3','#777E86']
-    cx,cy,r=170,190,104; angle=-90
-    for i,(name,val) in enumerate(items):
-        sweep=val/total*360; a1=math.radians(angle); a2=math.radians(angle+sweep); x1=cx+r*math.cos(a1); y1=cy+r*math.sin(a1); x2=cx+r*math.cos(a2); y2=cy+r*math.sin(a2); large=1 if sweep>180 else 0
-        body+=f'<path d="M{x1:.2f} {y1:.2f} A{r} {r} 0 {large} 1 {x2:.2f} {y2:.2f} L{cx} {cy} Z" fill="{colors[i%len(colors)]}" stroke="#0F1012" stroke-width="3"><animate attributeName="opacity" values=".45;1" dur="3s" begin="{i*.2}s" repeatCount="indefinite"/></path>'
-        angle+=sweep
-    body+=f'<circle cx="{cx}" cy="{cy}" r="58" fill="#17191C"/>'+text(cx,185,'LANG',13,COLORS['muted'],'M',400,'middle')+text(cx,213,f'{len(items)}',26,COLORS['text'],'B',800,'middle')
-    for i,(name,val) in enumerate(items):
-        y=105+i*37; pct=val/total*100; body+=rect(330,y-14,12,12,colors[i%len(colors)],3)+text(354,y,name,15,COLORS['text'],'B')+text(590,y,f'{pct:.1f}%',14,COLORS['muted'],'M',400,'end')
-    if SAMPLE: body+=text(330,322,'SAMPLE LANGUAGE MIX — EDIT/CONNECT REPOS',9,COLORS['orange'],'M')
-    return base_svg(w,h,'Most used languages',fonts,body)
 
-def streak_card(data,days,fonts):
-    w,h=1280,260; m=metrics(data); cur,best,bs,be,cs,ce=streak_info(days); body=shell('05 / STREAK & CONSISTENCY',w,h,'SHOW UP. SHIP. REPEAT.')
-    vals=[('TOTAL CONTRIBUTIONS',m['total'],f'{date(date.today().year,1,1).isoformat()} → {date.today().isoformat()}'),('CURRENT STREAK',cur,(f'{cs} → {ce}' if cs else 'no active streak')),('LONGEST STREAK',best,'days · '+(f'{bs} → {be}' if bs else 'all time'))]
-    for i,(lab,v,sub) in enumerate(vals):
-        x=110+i*410; body+=text(x,125,f'{v:,}',54,[COLORS['orange'],COLORS['butter'],COLORS['sage']][i],'B',800)+text(x,157,lab,12,COLORS['muted'],'M')+text(x,184,sub,13,COLORS['text'],'B')
-        if i==1:
-            body+=f'<circle cx="{x+245}" cy="120" r="42" fill="none" stroke="#33383D" stroke-width="9"/><circle cx="{x+245}" cy="120" r="42" fill="none" stroke="{COLORS["orange"]}" stroke-width="9" stroke-dasharray="170 264" stroke-linecap="round" transform="rotate(-90 {x+245} 120)"><animate attributeName="stroke-dasharray" values="20 264;170 264;20 264" dur="4s" repeatCount="indefinite"/></circle><path d="M{x+237} 130 Q{x+220} 105 {x+246} 88 Q{x+245} 107 {x+260} 112 Q{x+265} 130 {x+247} 139 Q{x+230} 139 {x+237} 130" fill="{COLORS["orange"]}"><animate attributeName="opacity" values=".7;1;.7" dur="1s" repeatCount="indefinite"/></path>'
-    return base_svg(w,h,'Contribution streak',fonts,body)
+def stats(d):
+    body = mark("GitHub stats", source(d), 630)
+    defs = gradient("coin", ["#BA813B", "#FFE39C", GOLD, "#B37831"])
+    floor = 249
+    keys = ["commits", "prs", "issues", "stars", "followers", "repos"]
+    labels = ["Commits¹", "PRs", "Issues", "Stars", "Followers", "Repos"]
+    maximum = max(1, *[d[key] for key in keys])
+    for i, (key, label) in enumerate(zip(keys, labels)):
+        x = 31 + i * 68
+        h = 3 + 95 * math.log1p(d[key]) / math.log1p(maximum)
+        y = floor - h
+        body += path(f"M{x - 5} {floor + 3}l15 -9h42l-15 9z", "#343331")
+        bar = (
+            rect(x, y, 34, h, ORANGE)
+            + path(f"M{x + 34} {y}l9 -6v{h}l-9 6z", "#A8592A")
+            + path(f"M{x} {y}l9 -6h34l-9 6z", GOLD)
+        )
+        body += group(
+            bar,
+            f'class="bar" style="transform-origin:{x}px {floor}px;animation-delay:{i * 0.09}s"',
+        )
+        body += group(
+            text(x + 21, y - 14, f"{d[key]:,}", 19, PAPER, 700, "middle", 64),
+            'class="value"',
+        )
+        body += text(x + 20, 275, label, 12, MUTE, 400, "middle")
+    score = sum(d[key] * factor for key, factor in zip(keys, [1, 5, 2, 10, 2, 5]))
+    rank = next(
+        (
+            letter
+            for threshold, letter in [
+                (1000, "S"),
+                (500, "A+"),
+                (250, "A"),
+                (100, "A-"),
+                (50, "B+"),
+            ]
+            if score >= threshold
+        ),
+        "B",
+    )
+    body += rule(450, 100, 450, 285) + text(
+        530, 122, "PROFILE RANK", 12, MUTE, 400, "middle"
+    )
+    coin = (
+        circle(4, 1, 42, "#A67535")
+        + circle(0, 0, 41, "url(#coin)")
+        + circle(0, 0, 33, "none", 'stroke="#996527"')
+        + text(0, 13, rank, 39, "#4B3015", 800, "middle")
+    )
+    body += at(530, 193, group(coin, 'class="flip"')) + text(
+        529, 268, "Activity score", 14, MUTE, 500, "middle"
+    )
+    body += text(33, 316, "¹ Past year", 12, MUTE, 400) + text(
+        599,
+        316,
+        f"{d['contributed']:,} repositories contributed to",
+        12,
+        MUTE,
+        400,
+        "end",
+    )
+    css = (
+        ".bar{animation:grow .9s both}.value{animation:pop 1.2s both}@keyframes grow{from{transform:scaleY(.01)}}"
+        "@keyframes pop{0%,50%{opacity:0;transform:translateY(6px)}}.flip{animation:flip 6s ease-in-out infinite}"
+        "@keyframes flip{0%,65%,100%{transform:scaleX(1)}80%{transform:scaleX(.1)}}"
+    )
+    return card(630, 340, "GitHub stats", body, defs, css)
 
-def tetris_card(days,fonts):
-    w,h=1280,390; body=shell('06 / CONTRIBUTION TETRIS',w,h,'365 DAYS · DROP SEQUENCE')
-    # arrange exactly 53 columns x 7 rows; calendar API days already chronological
-    days=days[-371:]; days=[{'date':'','contributionCount':0} for _ in range(max(0,371-len(days)))]+days
-    for i,d in enumerate(days[:371]):
-        col=i//7; row=i%7; x=100+col*21; y=116+row*28; v=int(d.get('contributionCount',0)); c=HEAT[min(v,5)]
-        body+=f'<rect x="{x}" y="{y}" width="16" height="22" rx="4" fill="{c}" stroke="#0F1012" stroke-width="1"><title>{esc(d.get("date",""))}: {v} contributions</title><animate attributeName="y" values="{y-180};{y+7};{y-2};{y}" keyTimes="0;.55;.78;1" dur="16s" begin="{col*.12:.2f}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.86;1" dur="16s" begin="{col*.12:.2f}s" repeatCount="indefinite"/>{f"<animate attributeName=\"stroke-width\" values=\"1;3;1\" dur=\"1.5s\" repeatCount=\"indefinite\"/>" if d.get("date")==date.today().isoformat() else ""}</rect>'
-    # month labels and legend
-    for i,lab in enumerate(['JAN','MAR','MAY','JUL','SEP','NOV']): body+=text(100+i*180,96,lab,10,COLORS['muted'],'M')
-    body+=text(100,337,'MON',10,COLORS['muted'],'M')+text(100,365,'SUN',10,COLORS['muted'],'M')
-    body+=text(910,365,'LESS',10,COLORS['muted'],'M')
-    for i,c in enumerate(HEAT): body+=rect(950+i*25,349,17,17,c,3)
-    body+=text(1115,365,'MORE',10,COLORS['muted'],'M')
-    # crane gantry
-    body+=rect(98,65,1110,5,'#555A60',2)+rect(98,58,1110,5,COLORS['butter'],2)
-    body+=f'<g><animateTransform attributeName="transform" type="translate" values="0 0;1110 0;0 0" dur="16s" repeatCount="indefinite"/><rect x="98" y="46" width="30" height="15" rx="4" fill="{COLORS["orange"]}"/><path d="M113 61 V91" stroke="{COLORS["butter"]}" stroke-width="3"/><path d="M103 91 Q113 103 123 91" fill="none" stroke="{COLORS["butter"]}" stroke-width="3"/><rect x="104" y="74" width="18" height="17" rx="3" fill="{COLORS["sage"]}"/></g>'
-    return base_svg(w,h,'Contribution tetris',fonts,body)
 
-def activity_card(days,fonts):
-    w,h=1280,330; body=shell('07 / CONTRIBUTION ACTIVITY',w,h,'LAST 60 DAYS · ISOMETRIC RIDGE')
-    vals=[int(x.get('contributionCount',0)) for x in days[-60:]]; vals=vals or [0]*60; mx=max(vals+[1]); pts=[]
-    for i,v in enumerate(vals):
-        x=70+i*19; y=255-(v/mx)*145; pts.append((x,y))
-    roof=' '.join(f'{x},{y}' for x,y in pts); body+=f'<path d="M70 258 L{pts[-1][0]} 258 L{pts[-1][0]} {pts[-1][1]} {" ".join(f"L{x} {y}" for x,y in reversed(pts[:-1]))} Z" fill="url(#warm)" opacity=".78"/><polyline points="{roof}" fill="none" stroke="{COLORS["butter"]}" stroke-width="4" stroke-linejoin="round"/>'
-    for i in range(0,60,5):
-        x=70+i*19; body+=f'<path d="M{x} 258 V275" stroke="#34383D" stroke-width="1"/>'
-    peak=max(range(len(vals)),key=lambda i:vals[i]); px,py=pts[peak]; body+=f'<circle cx="{px}" cy="{py}" r="6" fill="{COLORS["butter"]}"/><rect x="{px-50}" y="{py-40}" width="100" height="26" rx="8" fill="{COLORS["butter"]}"/>'+text(px,py-22,f'PEAK {vals[peak]}',11,'#17191C','M',400,'middle')
-    body+=f'<circle r="7" fill="{COLORS["orange"]}" stroke="#FFF0A6" stroke-width="2"><animateMotion dur="10s" repeatCount="indefinite" path="M{pts[0][0]} {pts[0][1]} '+ ' '.join(f'L{x} {y}' for x,y in pts[1:])+'"/></circle>'
-    return base_svg(w,h,'Contribution activity',fonts,body)
+def languages(d):
+    body = mark("Most used languages", source(d), 630)
+    values = d["languages"].most_common()
+    if not values:
+        return card(
+            630,
+            340,
+            "Most used languages",
+            body + text(36, 182, "No public language bytes reported.", 20, MUTE),
+        )
+    items = (
+        values
+        if len(values) <= 6
+        else values[:5] + [("Other", sum(n for _, n in values[5:]))]
+    )
+    total = sum(n for _, n in items)
+    cols = SOLIDS + ["#C7A680", "#9DA7A5"]
+    angle = -math.pi / 2
 
-def trophies_card(cfg,data,fonts):
-    w,h=1280,400; m=metrics(data); body=shell('08 / TROPHY CABINET',w,h,'AUTO-RANKED · BUILT FROM PUBLIC SIGNALS')
-    vals=[('COMMITS',m['commits']),('STARS',m['stars']),('PULL REQUESTS',m['prs']),('REPOSITORIES',m['repos']),('FOLLOWERS',m['followers']),('ISSUES',m['issues']),('YEARS',max(0,(date.today()-datetime.fromisoformat(data['createdAt'].replace('Z','+00:00')).date()).days//365))]
-    metals=[('GOLD','#FFD45C'),('SILVER','#C5C8CC'),('BRONZE','#C8895B')]
-    for i,(lab,v) in enumerate(vals):
-        x=92+i*176; tier=0 if v>=100 else 1 if v>=25 else 2; metal,c=metals[tier]; height=42+min(70,math.log1p(v)*10)
-        body+=f'<ellipse cx="{x+34}" cy="305" rx="51" ry="9" fill="#050607" opacity=".7"/><path d="M{x+4} 292 h60 l-8 15 h-44z" fill="#4A4C4F"/><path d="M{x+10} 292 h48 v-8 h-48z" fill="#777B80"/><path d="M{x+21} {270-height*.15:.1f} h26 l-3 40 h-20z" fill="{c}"/><path d="M{x+34} {222-height*.15:.1f} c-30 0 -25 35 -7 43 h14 c18 -8 23 -43 -7 -43z" fill="url(#gold)" stroke="{c}" stroke-width="2"/><path d="M{x+20} 229 q-30 -6 -19 25 l17 9 M{x+48} 229 q30 -6 19 25 l-17 9" fill="none" stroke="{c}" stroke-width="7"/>'
-        body+=text(x+34,350,lab,10,COLORS['muted'],'M',400,'middle')+text(x+34,375,f'{v:,}',19,COLORS['text'],'B',800,'middle')+text(x+34,210,metal,9,c,'M',400,'middle')
-    return base_svg(w,h,'Trophy cabinet',fonts,body)
+    def point(a, inner=False, depth=0):
+        r = 0.52 if inner else 1
+        return f"{160 + 106 * r * math.cos(a):.2f},{202 + 69 * r * math.sin(a) + depth:.2f}"
 
-def achievements_card(data,fonts):
-    w,h=1280,260; body=shell('09 / ACHIEVEMENTS',w,h,'GITHUB PROFILE HONOURS')
-    ach=[]
-    try:
-        if os.getenv('PROFILE_OFFLINE') == '1': raise RuntimeError('offline validation mode')
-        raw=request(f'https://github.com/{USERNAME}?tab=achievements',timeout=15).decode('utf-8','ignore')
-        for name in re.findall(r'aria-label="([^"]*(?:Achievement|achivement)[^"]*)"',raw,re.I): ach.append(name)
-        for name in re.findall(r'<h3[^>]*>([^<]+)</h3>',raw):
-            if any(k in name.lower() for k in ['pull','quick','pair','star','yolo','galaxy']): ach.append(re.sub(r'\s+',' ',name).strip())
-    except Exception: pass
-    ach=list(dict.fromkeys(ach))[:7]
-    if not ach: ach=['Pull Shark','Quickdraw','YOLO','Pair Extraordinaire','Galaxy Brain','Starstruck','Public Sponsor']; body+=text(42,238,'SAMPLE ACHIEVEMENT LABELS — LIVE SCRAPE MAY BE LIMITED',10,COLORS['orange'],'M')
-    for i,name in enumerate(ach):
-        x=105+i*175; c=[COLORS['butter'],COLORS['sage'],COLORS['orange'],COLORS['blush']][i%4]
-        body+=f'<polygon points="{x},95 {x+42},71 {x+84},95 {x+84},143 {x+42},167 {x},143" fill="#24282C" stroke="{c}" stroke-width="3"><animateTransform attributeName="transform" type="rotate" values="0 {x+42} 119;360 {x+42} 119" dur="18s" begin="{-i*2}s" repeatCount="indefinite"/></polygon>'
-        body+=f'<path d="M{x+42} 88 l9 19 21 3 -15 14 4 21 -19 -10 -19 10 4 -21 -15 -14 21 -3z" fill="{c}"/>'
-        body+=text(x+42,195,name[:19],11,COLORS['text'],'M',400,'middle')
-        if i in (0,2): body+=f'<rect x="{x+56}" y="75" width="28" height="16" rx="8" fill="{COLORS["orange"]}"/>'+text(x+70,87,'x2',9,'#17191C','M',400,'middle')
-    return base_svg(w,h,'GitHub achievements',fonts,body)
+    walls, tops = [], []
+    for i, (name, n) in enumerate(items):
+        end = angle + math.tau * n / total
+        # Split full circles into two arcs so a one-language repository has a complete ring.
+        mid = (angle + end) / 2
+        arc = f"M{point(angle)} A106 69 0 0 1 {point(mid)} A106 69 0 0 1 {point(end)}"
+        top = (
+            arc
+            + f" L{point(end, True)} A55.12 35.88 0 0 0 {point(mid, True)} A55.12 35.88 0 0 0 {point(angle, True)} Z"
+        )
+        a, b = max(angle, 0), min(end, math.pi)
+        wall = ""
+        if a < b:
+            wall = path(
+                f"M{point(a)} A106 69 0 0 1 {point(b)} L{point(b, depth=17)} A106 69 0 0 0 {point(a, depth=17)} Z",
+                cols[i],
+            )
+            wall += group(wall, 'style="filter:brightness(0)" opacity=".25"')
+        attrs = f'class="slice s{i}" style="--delay:{i * 0.08}s"'
+        walls.append(group(wall, attrs))
+        tops.append(group(path(top, cols[i], BG, 2), attrs))
+        y = 110 + i * 34
+        body += (
+            rect(306, y - 11, 11, 11, cols[i], 3)
+            + text(327, y, name, 18, PAPER, 700, maxw=168)
+            + text(594, y, f"{n / total:.1%}", 15, MUTE, 400, "end")
+        )
+        angle = end
+    body += "".join(walls + tops) + text(
+        36, 316, "Public repository language bytes", 12, MUTE, 400
+    )
+    css = (
+        ".slice{animation:land .8s var(--delay) both}.s0{animation:land .8s both,lift 7s 1s infinite}"
+        "@keyframes land{from{transform:translateY(-18px);opacity:0}}"
+        "@keyframes lift{0%,55%,100%{transform:none}70%,83%{transform:translateY(-7px)}}"
+    )
+    return card(630, 340, "Most used languages", body, css=css)
 
-def platforms_card(cfg,fonts,icons):
-    w,h=1280,250; body=shell('10 / COMPETITIVE PROGRAMMING',w,h,'PRACTICE · PATIENCE · PROGRESS')
-    platforms=[('LeetCode',COLORS['orange'],'leetcode'),('CodeChef',COLORS['blush'],'codechef'),('GeeksforGeeks',COLORS['sage'],'geeksforgeeks'),('HackerRank',COLORS['butter'],'hackerrank')]
-    for i,(name,c,ico) in enumerate(platforms):
-        x=35+i*310; y=72; body+=rect(x,y,285,145,c,16)+text(x+22,y+42,name.upper(),18,'#17191C','B',800)
-        body+=text(x+22,y+83,str(cfg['platform_counts'].get(name,'ADD COUNT')),24,'#17191C','B',800)+text(x+22,y+118,'PROFILE LINK IN CONFIG',10,'#38332B','M')
-        body+=f'<circle cx="{x+235}" cy="{y+55}" r="49" fill="#17191C" opacity=".10"/>'
-        if icons.get(ico): body+=logo(icons[ico],x+202,y+22,70,'#17191C')
-        body+=f'<path d="M{x+15} {y+12} L{x+270} {y+12}" stroke="#FFF" stroke-width="2" opacity=".25"><animate attributeName="stroke-dasharray" values="0 300;300 0" dur="5s" repeatCount="indefinite"/></path>'
-    return base_svg(w,h,'Competitive programming',fonts,body)
 
-def wrap_words(value,limit=34):
-    lines=['']
-    for word in str(value).split():
-        if len(lines[-1])+len(word)+(1 if lines[-1] else 0)>limit and len(lines)<2: lines.append(word)
-        elif len(lines[-1])+len(word)+(1 if lines[-1] else 0)<=limit: lines[-1]+=(' ' if lines[-1] else '')+word
-    return (lines+[''])[:2]
+def streak(d):
+    body = mark("Contribution streaks", source(d) + " / PAST YEAR")
+    days = d["days"]
+    runs = []
+    for day, count in sorted(days.items()):
+        if count:
+            if runs and runs[-1][-1] + timedelta(days=1) == day:
+                runs[-1].append(day)
+            else:
+                runs.append([day])
+    best = max(runs, key=len, default=[])
+    current = runs[-1] if runs and runs[-1][-1] >= TODAY - timedelta(days=1) else []
 
-def projects_card(cfg,fonts,icons):
-    w,h=1280,390; body=shell('11 / SELECTED PROJECTS',w,h,'FOUR BUILDS · FOUR DIFFERENT PROBLEMS')
-    cols=[COLORS['orange'],COLORS['blush'],COLORS['sage'],COLORS['butter']]
-    for i,p in enumerate(cfg['projects'][:4]):
-        x=32+i*310; y=72; c=cols[i]; url=p.get('url','#')
-        d1,d2=wrap_words(p.get('description',''))
-        body+=f'<a xlink:href="{esc(url)}" target="_blank">{rect(x,y,286,270,c,16)}{text(x+20,y+35,p["name"],25,"#17191C","B",800)}{rect(x+190,y+15,76,22,"#17191C",11)}{text(x+228,y+30,p.get("visibility","PUBLIC"),9,c,"M",400,"middle")}{text(x+20,y+83,d1,14,"#24211C","B",700)}{text(x+20,y+105,d2,13,"#38332B","B")}{rect(x+20,y+205,80,27,"#17191C",13)}{text(x+60,y+224,p.get("language","Code"),11,c,"M",400,"middle")}{text(x+20,y+250," · ".join(p.get("tech",[])[:4]),10,"#38332B","M")}</a>'
-        body+=text(x+20,366,p.get('stage','PROJECT'),10,COLORS['muted'],'M')
-    return base_svg(w,h,'Selected projects',fonts,body)
+    def span(run):
+        return f"{run[0]:%d %b %Y} – {run[-1]:%d %b %Y}" if run else "No active days"
 
-def links_card(cfg,fonts,icons):
-    w,h=1280,190; body=shell('13 / FIND ME AROUND THE WEB',w,h,'LET’S CONNECT & BUILD')
-    keys=list(cfg['links'].items())[:7]; names=['Email','LinkedIn','LeetCode','CodeChef','GeeksforGeeks','HackerRank','GitHub'];
-    icon_map={'Email':'gmail','LinkedIn':'linkedin','LeetCode':'leetcode','CodeChef':'codechef','GeeksforGeeks':'geeksforgeeks','HackerRank':'hackerrank','GitHub':'github'}
-    for i,(name,url) in enumerate(keys):
-        x=24+i*178; ico=icon_map.get(name,''); body+=f'<a xlink:href="{esc(url)}" target="_blank">{rect(x,72,170,58,'#22262A',13,COLORS['border'])}{logo(icons.get(ico,''),x+12,86,30,ICON_COLORS.get(ico,'#F3EEE6'),ico)}{text(x+100,107,name,13,COLORS['text'],'B',700,'middle')}<rect x="{x+10}" y="132" width="150" height="2" rx="1" fill="{COLORS['orange']}"><animate attributeName="width" values="20;150;20" dur="4s" begin="{-i*.5}s" repeatCount="indefinite"/></rect></a>'
-    body+=text(640,171,'Thanks for stopping by — let’s build something that scales.',14,COLORS['muted'],'M',400,'middle')
-    return base_svg(w,h,'Contact links',fonts,body)
+    for i, (label, val, dates) in enumerate(
+        [
+            ("Total contributions", d["total"], span(sorted(days))),
+            ("Current streak", len(current), span(current)),
+            ("Longest streak", len(best), span(best)),
+        ]
+    ):
+        x = 44 + i * 420
+        if i:
+            body += rule(x - 20, 90, x - 20, 217)
+        body += text(x, 112, label, 18, MUTE, 500) + text(
+            x, 175, f"{val:,}", 53, ACCENTS[i], 800
+        )
+        body += text(x, 211, dates, 14, PAPER, 400)
+    flame = path(
+        "M0 18C-16 10 -15 0 -5 -12Q-5 -3 1 -4Q7 -12 4 -22C25 -5 21 11 7 18Z", ORANGE
+    )
+    body += at(
+        793,
+        153,
+        circle(0, 0, 33, "none", 'stroke="#35332E" stroke-width="5"')
+        + circle(
+            0,
+            0,
+            33,
+            "none",
+            f'stroke="{GOLD}" stroke-width="5" stroke-dasharray="{min(1, len(current) / max(1, len(best))) * 207:.1f} 208" transform="rotate(-90)"',
+        )
+        + group(flame, 'class="flame"'),
+    )
+    return card(
+        1280,
+        245,
+        "Contribution streaks",
+        body,
+        css=".flame{animation:flick 1.1s ease-in-out infinite alternate}@keyframes flick{to{transform:scale(.91,1.1)}}",
+    )
 
-def main():
-    CARDS.mkdir(parents=True,exist_ok=True); cfg=load_config(); global USERNAME; USERNAME=cfg.get('username') or USERNAME
-    data=fetch_data(cfg); days=contribution_days(data); avatar,im=fetch_avatar(data.get('avatarUrl',''))
-    icons=icon_paths()
-    chars=''.join(json.dumps(cfg,ensure_ascii=False))+json.dumps(data,ensure_ascii=False)+'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?@#$%&()[]{}+-_/—→⌖▤↗·'
-    fonts=font_data(chars)
-    cards=[('01-header.svg',header_card(cfg,data,days,fonts,avatar,icons,im)),('02-about.svg',about_card(cfg,fonts,avatar)),('03-tech-stack.svg',tech_card(cfg,fonts,icons)),('04-github-stats.svg',stats_card(cfg,data,fonts)),('05-languages.svg',languages_card(data,fonts)),('06-streak.svg',streak_card(data,days,fonts)),('07-contribution-tetris.svg',tetris_card(days,fonts)),('08-activity.svg',activity_card(days,fonts)),('09-trophies.svg',trophies_card(cfg,data,fonts)),('10-achievements.svg',achievements_card(data,fonts)),('11-coding-platforms.svg',platforms_card(cfg,fonts,icons)),('12-projects.svg',projects_card(cfg,fonts,icons)),('13-links.svg',links_card(cfg,fonts,icons))]
-    for name,svg in cards: (CARDS/name).write_text(svg,encoding='utf-8')
-    print(f'Generated {len(cards)} animated SVG cards in {CARDS}; sample_data={SAMPLE}; static={STATIC}')
-if __name__=='__main__': main()
+
+def tetris(d):
+    body = mark("Contribution Tetris", source(d) + " / CONTRIBUTION CALENDAR")
+    step, cell, x0, y0 = 21, 16, 96, 163
+    latest = max(d["days"], default=TODAY)
+    start = latest - timedelta(days=(latest.weekday() + 1) % 7 + 52 * 7)
+    seen_month = None
+    cells = mask = css = ""
+    best = max(d["days"], key=d["days"].get, default=None)
+    maxc = max(d["days"].values(), default=0)
+    for c in range(53):
+        startpc = 2 + c * 1.06
+        css += (
+            f".drop{c}{{animation:drop{c} 16s linear infinite}}@keyframes drop{c}{{"
+            f"0%,{startpc:.2f}%{{transform:translateY(-36px) scale(.3);opacity:0}}"
+            f"{startpc + 2.3:.2f}%{{transform:translateY(3px);opacity:1}}"
+            f"{startpc + 3.5:.2f}%,87%{{transform:none;opacity:1}}91%{{transform:scale(1.16);opacity:1}}"
+            "95%,100%{transform:scale(.08);opacity:0}}"
+        )
+        x = x0 + c * step
+        for r in range(7):
+            day = start + timedelta(days=c * 7 + r)
+            if day not in d["days"]:
+                continue
+            v = d["days"][day]
+            y = y0 + r * 21
+            level = math.ceil(5 * math.sqrt(v / max(1, maxc)))
+            if day.month != seen_month:
+                if c < 52 and (c > 2 or seen_month is None):
+                    body += text(x, 150, calendar.month_abbr[day.month], 12, MUTE, 400)
+                seen_month = day.month
+            edge = PAPER if day == latest else "none"
+            tile = rect(x, y, cell, cell, HEAT[level], 3, edge)
+            if day == latest:
+                tile = group(tile, 'class="today"')
+            cells += group(
+                f"<title>{day} · {v} contributions</title>" + tile,
+                f'class="drop{c} block"',
+            )
+            mask += rect(x, y, cell, cell, "white", 3)
+    body += cells
+    for r, label in [(1, "Mon"), (3, "Wed"), (5, "Fri")]:
+        body += text(73, y0 + 12 + r * 21, label, 13, MUTE, 400, "end")
+    defs = (
+        '<mask id="tiles">'
+        + mask
+        + "</mask>"
+        + gradient("gleam", ["#777", "#FFF", "#777"])
+    )
+    body += group(
+        group(rect(x0 - 70, y0, 60, 149, "url(#gleam)"), 'class="light"'),
+        'class="transient" mask="url(#tiles)"',
+    )
+    body += rect(x0 - 2, 92, 1115, 5, "#554E3D", 2) + rect(x0 - 2, 93, 1115, 1, GOLD)
+    trolley = (
+        rect(-12, -11, 29, 13, GOLD, 4)
+        + circle(-6, 3, 3, INK)
+        + circle(10, 3, 3, INK)
+        + path("M2 3V18m-7 0 3 6h8l3 -6", stroke=GOLD, sw=2)
+        + rect(-3, 19, 10, 9, GREEN, 2)
+    )
+    body += at(x0 + 6, 94, group(trolley, 'class="crane"'))
+    css += (
+        ".block{transform-box:fill-box;transform-origin:center}.crane{animation:ride 16s infinite linear}"
+        "@keyframes ride{0%,2%{transform:none}57.12%,82%{transform:translateX(1092px)}98%,100%{transform:none}}"
+        ".light{opacity:0;animation:light 16s linear infinite}@keyframes light{62%{opacity:0;transform:none}"
+        "64%{opacity:.18}79%{opacity:.18;transform:translateX(1200px)}80%,100%{opacity:0}}"
+        ".today{animation:today 2s infinite alternate}@keyframes today{to{stroke-width:3}}"
+    )
+    if best:
+        body += rect(96, 328, 345, 32, "#262925", 8) + text(
+            110, 349, f"Peak · {best:%d %b %Y} · {maxc} contributions", 13, GREEN, 400
+        )
+    body += text(976, 348, "Less", 12, MUTE, 400, "end")
+    for i, col in enumerate(HEAT):
+        body += rect(989 + i * 23, 335, 16, 16, col, 3)
+    body += text(1138, 348, "More", 12, MUTE, 400)
+    return card(1280, 383, "Contribution Tetris", body, defs, css)
+
+
+def activity(d):
+    body = mark("Contribution activity", source(d) + " / LAST 60 DAYS")
+    last = max(d["days"], default=TODAY)
+    dates = [last - timedelta(days=59 - i) for i in range(60)]
+    vals = [d["days"].get(k, 0) for k in dates]
+    peak = max(vals)
+    pts = [(63 + i * 19.15, 259 - 132 * v / max(1, peak)) for i, v in enumerate(vals)]
+    for i in range(0, 60, 3):
+        x = pts[i][0]
+        body += path(f"M{x} 265l29 -20", stroke=BORDER)
+    for i in range(4):
+        body += rule(63 + i * 8, 265 - i * 5, 1193 + i * 8, 265 - i * 5)
+    ridge = "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts)
+    face = path(ridge + f" L{pts[-1][0]:.2f} 260H63Z", "url(#face)")
+    for i, ((x, y), (xx, yy)) in enumerate(itertools.pairwise(pts)):
+        fraction = (vals[i] + vals[i + 1]) / (2 * max(1, peak))
+        color = f"rgb(255,{round(212 - 74 * fraction)},{round(92 - 31 * fraction)})"
+        face += path(f"M{x} {y}l13 -9L{xx + 13} {yy - 9}l-13 9Z", color, color, 0.5)
+    dot = circle(0, 0, 5, PAPER)
+    rider = '<animateMotion dur="10s" repeatCount="indefinite" path="' + ridge + '"/>'
+    body += group(face + motion(at(*pts[-1], dot), group(rider + dot)), 'class="rise"')
+    p = vals.index(peak)
+    px, py = pts[p]
+    tx = min(1128, max(56, px - 50))
+    body += rect(tx, py - 43, 102, 25, "#312C20", 8) + text(
+        tx + 51, py - 26, f"Peak · {peak}", 12, GOLD, 400, "middle"
+    )
+    for i in [0, 15, 30, 45, 59]:
+        body += text(
+            pts[i][0], 293, dates[i].strftime("%d %b"), 13, MUTE, 400, "middle"
+        )
+    return card(
+        1280,
+        317,
+        "Contribution activity",
+        body,
+        gradient("face", ["#9C532C", ORANGE, "#644529"]),
+        ".rise{transform-origin:0 260px;animation:rise 1.1s both}@keyframes rise{from{transform:scaleY(.015)}}",
+    )
+
+
+def trophies(d):
+    body = mark("Trophy cabinet", source(d) + " / PROFILE MILESTONES")
+    defs = (
+        '<linearGradient id="spot" x2="0" y2="1"><stop stop-color="#FBE2AC" stop-opacity=".15"/>'
+        '<stop offset="1" stop-color="#FBE2AC" stop-opacity="0"/></linearGradient>'
+    )
+    metals = [
+        ("Bronze", "#CE9470", "#714731", "#F8CFAC"),
+        ("Silver", "#BDBFBA", "#646765", "#F3F3E8"),
+        ("Gold", GOLD, "#87602E", "#FFF0B6"),
+    ]
+    for name, col, shade, light in metals:
+        defs += gradient(name, [shade, col, light, col, shade])
+    goals = [
+        ("Commits", "commits", 100, 500),
+        ("Stars", "stars", 10, 50),
+        ("Pull requests", "prs", 10, 50),
+        ("Repositories", "repos", 5, 25),
+        ("Followers", "followers", 10, 50),
+        ("Issues", "issues", 10, 50),
+        ("Years", "years", 1, 3),
+    ]
+    for i, (label, key, silver, gold) in enumerate(goals):
+        x = 106 + i * 178
+        v = d[key]
+        rank = int(v >= silver) + int(v >= gold)
+        name, col, shade, light = metals[rank]
+        body += at(x, 91, path("M-6 0h12l55 139H-61Z", "url(#spot)"))
+        body += at(
+            x,
+            228,
+            path("M-43 0l13 -8h67l11 8 -12 10h-66z", "#4A4945")
+            + path("M-43 0l13 8h66l12 -8v8l-12 9h-66l-13 -9z", "#302F2C"),
+        )
+        cup = (
+            path("M-24 -40h-12q-3 24 18 26m42 -26h12q3 24 -18 26", stroke=col, sw=5)
+            + path(
+                "M-24 -47h48q0 37 -20 42v15h10l4 5h-36l4 -5h10V-5q-20 -5 -20 -42z",
+                f"url(#{name})",
+            )
+            + '<ellipse cx="0" cy="-47" rx="24" ry="4" fill="'
+            + light
+            + '"/>'
+            + text(0, -24, ["III", "II", "I"][rank], 12, shade, 800, "middle")
+        )
+        body += at(
+            x, 200, group(cup, f'class="turn" style="animation-delay:{-i * 0.6}s"')
+        )
+        body += (
+            text(x, 267, name, 12, col, 400, "middle")
+            + text(x, 299, f"{v:,}", 27, PAPER, 800, "middle")
+            + text(x, 322, label, 15, MUTE, 500, "middle")
+        )
+        goal = silver if rank == 0 else gold
+        body += rect(x - 54, 337, 108, 4, BORDER, 2) + rect(
+            x - 54, 337, 108 * min(1, v / goal), 4, col, 2
+        )
+    return card(
+        1280,
+        365,
+        "Trophy cabinet",
+        body,
+        defs,
+        ".turn{animation:turn 5s ease-in-out infinite alternate}@keyframes turn{to{transform:translate(3px,-5px) skewY(-3deg)}}",
+    )
+
+
+def read_badges():
+    from html.parser import HTMLParser
+    from urllib.parse import parse_qs, urlparse
+
+    class Badges(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.items = {}
+            self.active = None
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "a":
+                url = urlparse(attrs.get("href") or "")
+                self.active = parse_qs(url.query).get("achievement", [None])[0]
+                if self.active:
+                    self.items.setdefault(self.active, 1)
+            if tag == "img":
+                slug = re.search(r"/achievements/([\w-]+)/", attrs.get("src") or "")
+                if slug:
+                    self.items.setdefault(slug[1], 1)
+            for key in ("aria-label", "title", "alt"):
+                self.read_tier(attrs.get(key) or "")
+
+        def handle_endtag(self, tag):
+            if tag == "a":
+                self.active = None
+
+        def read_tier(self, value):
+            tier = re.search(r"[x×]\s*(\d+)", value, re.IGNORECASE)
+            if self.active and tier:
+                self.items[self.active] = max(self.items[self.active], int(tier[1]))
+
+        def handle_data(self, data):
+            self.read_tier(data)
+
+    for suffix in ["?tab=achievements", ""]:
+        try:
+            parser = Badges()
+            parser.feed(fetch("https://github.com/" + USER + suffix).decode())
+            if parser.items:
+                return list(parser.items.items()), False
+        except (OSError, ValueError):
+            continue
+    return [
+        ("pull-shark", 2),
+        ("quickdraw", 1),
+        ("pair-extraordinaire", 3),
+        ("galaxy-brain", 1),
+    ], True
+
+
+GLYPHS = {
+    "pull-shark": "M-18 10Q-7 6 -4 -12L9 -20Q6 -3 18 10Q12 16 6 11Q0 16 -6 11Q-12 16 -18 10Z",
+    "quickdraw": "M5 -21l-19 25h12l-4 17L17 -8H5Z",
+    "pair-extraordinaire": "M-21 0l12 -14 12 14 -12 14zM-3 0l12 -14 12 14 -12 14z",
+    "galaxy-brain": "M0 -17C25 -17 25 17 0 17C-25 17 -25 -17 0 -17ZM-20 16L20 -16M-11 18L20 -7",
+    "starstruck": "M0 -20l6 13 15 2 -11 10 3 15 -13 -7 -13 7 3 -15 -11 -10 15 -2z",
+    "yolo": "M-18 2l12 12 25 -29",
+    "public-sponsor": "M0 18L-17 1Q-23 -16 -9 -16Q-4 -16 0 -10Q5 -20 14 -15Q27 -8 14 5Z",
+}
+
+
+def achievements():
+    badges, examples = read_badges()
+    body = mark(
+        "GitHub achievements", "SAMPLE BADGES" if examples else "GITHUB PROFILE"
+    )
+    css = (
+        ".badge{animation:badge 12s ease-in-out infinite}@keyframes badge{0%{transform:scaleX(.05) rotate(-20deg)}"
+        "7%,74%,89%,100%{transform:none}81%{transform:scaleX(.1)}}"
+    )
+    ncol = min(7, len(badges))
+    nrow = math.ceil(len(badges) / ncol)
+    for i, (slug, tier) in enumerate(badges):
+        x, y = 40 + (i % ncol + 0.5) * 1200 / ncol, 152 + (i // ncol) * 128
+        col = SOLIDS[i % 4]
+        hexagon = path("M0 -45l39 23v44L0 45l-39 -23v-44Z", "#252624", col, 2)
+        hexagon += path("M0 -38l33 19v38L0 38l-33 -19v-38Z", "none", "#48463F")
+        hexagon += path(
+            GLYPHS.get(slug, "M0 -16l16 16 -16 16 -16 -16z"), "none", col, 3
+        )
+        body += at(
+            x, y, group(hexagon, f'class="badge" style="animation-delay:{-i * 2}s"')
+        )
+        if tier > 1:
+            body += rect(x + 21, y - 42, 32, 20, col, 9) + text(
+                x + 37, y - 28, "×" + str(tier), 11, INK, 700, "middle"
+            )
+        name = {"yolo": "YOLO"}.get(slug, slug.replace("-", " ").title())
+        body += text(x, y + 70, name, 19, PAPER, 700, "middle", 1200 / ncol - 16)
+    footer = (
+        "Sample display · Public achievement data unavailable."
+        if examples
+        else "Badges and tiers from the public GitHub profile."
+    )
+    body += text(36, 254 + (nrow - 1) * 128, footer, 13, MUTE, 400)
+    return card(1280, 277 + (nrow - 1) * 128, "GitHub achievements", body, css=css)
+
+
+def platforms():
+    body = mark("Competitive programming", "PRACTICE & EXPLORATION")
+    defs = '<linearGradient id="shine"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="white" stop-opacity=".38"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>'
+    for i, (name, (status, caption)) in enumerate(CFG["platforms"].items()):
+        x = 35 + i * 306
+        col = SOLIDS[i]
+        defs += (
+            f'<clipPath id="p{i}">' + rect(0, 0, 290, 157, "white", 14) + "</clipPath>"
+        )
+        tile = rect(0, 0, 290, 157, col, 14) + group(
+            logo(name, 202, -10, 105, INK), 'opacity=".12"'
+        )
+        tile += text(18, 38, name, 25, INK, 800) + text(18, 84, status, 21, INK, 700)
+        tile += text(18, 112, caption, 15, INK, 500, maxw=254)
+        tile += rect(18, 128, 250, 4, "#292521", 2)
+        # Segments indicate the stated practice stage, independent of platform counts.
+        tile += rect(18, 128, 84 if status == "Practicing" else 4, 4, PAPER, 2)
+        tile += group(rect(-55, 0, 42, 160, "url(#shine)"), 'class="shine transient"')
+        body += at(
+            x,
+            95,
+            group(
+                group(tile, f'clip-path="url(#p{i})"'),
+                f'class="float" style="animation-delay:{-i * 0.7}s"',
+            ),
+        )
+    body += text(36, 285, "LeetCode Solutions", 17, PAPER, 700) + text(
+        208,
+        285,
+        "Python, C and Java · Data structures, algorithms and problem solving.",
+        15,
+        MUTE,
+    )
+    css = (
+        ".float{animation:float 5s ease-in-out infinite alternate}@keyframes float{to{transform:translateY(-3px)}}"
+        ".shine{animation:shine 7s infinite}@keyframes shine{0%,58%{transform:none}85%,100%{transform:translateX(370px)}}"
+    )
+    return card(
+        1280, 310, "Competitive programming and LeetCode Solutions", body, defs, css
+    )
+
+
+def project(p, index):
+    col = SOLIDS[index]
+    body = text(33, 53, p["name"], 38, INK, 800, maxw=392)
+    chip = width(p["status"], 13, 400) + 30
+    body += rect(600 - chip, 25, chip, 30, INK, 15) + text(
+        600 - chip / 2, 45, p["status"], 13, col, 400, "middle"
+    )
+    for i, line in enumerate(lines(p["description"], 555, 21, 500)):
+        body += text(34, 106 + i * 27, line, 21, INK)
+    body += path("M33 175h564", stroke=INK, sw=0.65)
+    pillw = width(p["language"], 14, 700) + 30
+    body += rect(33, 197, pillw, 29, INK, 14) + text(
+        48, 217, p["language"], 14, col, 700
+    )
+    x = 40 + pillw
+    for label in p["tech"]:
+        lw = 17 if ALIASES.get(label, label.lower()) in ICONS else 0
+        w = width(label, 14, 500) + lw + 12
+        body += rect(x, 197, w, 29, "none", 13, INK)
+        if lw:
+            body += logo(label, x + 6, 205, 13, INK)
+        body += text(x + 6 + lw, 217, label, 14, INK)
+        x += w + 5
+    return card(630, 252, p["name"] + " · " + p["description"], body, fill=col)
+
+
+def button(name):
+    body = logo(name, 12, 17, 20, PAPER) + text(41, 33, name, 15, PAPER, 700, maxw=123)
+    body += group(rect(12, 47, 150, 2, ORANGE, 1), 'class="line"')
+    return card(
+        178,
+        56,
+        name,
+        body,
+        css=".line{animation:glow 4s ease-in-out infinite alternate}@keyframes glow{from{opacity:.3;transform:scaleX(.5)}to{opacity:.95}}",
+    )
+
+
+def footer():
+    msg = "Thanks for stopping by — let's build something that scales."
+    length = width(msg, 21, 400)
+    x = (1280 - length) / 2
+    defs = '<clipPath id="line">' + rect(x, 15, length + 2, 48, "white") + "</clipPath>"
+    body = group(text(x, 49, msg, 21, GOLD, 400), 'clip-path="url(#line)"')
+    css = f"#line rect{{transform-origin:{x}px 0;animation:type 10s steps({len(msg)},end) infinite}}@keyframes type{{0%{{transform:scaleX(0)}}55%,100%{{transform:scaleX(1)}}}}"
+    return card(1280, 77, msg, body, defs, css)
+
+
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def build():
+    d = github_data()
+    photo = avatar()
+    files = {}
+    rows = []
+
+    def add(filename, svg, alt, width="100%", url=None):
+        files[filename] = svg
+        tag = f'<img src="profile/cards/{filename}" width="{width}" alt="{esc(alt, quote=True)}" />'
+        return f'<a href="{esc(url, quote=True)}">{tag}</a>' if url else tag
+
+    rows.append(
+        add(
+            "01-header.svg",
+            header(d, photo),
+            CFG["name"] + " (@" + USER + ") · " + CFG["tagline"],
+        )
+    )
+    rows.append(
+        f'<img src="https://komarev.com/ghpvc/?username={USER}&amp;color=FF8A3D&amp;style=flat-square" alt="Profile views" />'
+    )
+    rows.append(
+        add(
+            "02-about.svg",
+            about(photo),
+            "About Christiv · " + CFG["degree"] + " at " + CFG["college"],
+        )
+    )
+    rows.append(
+        add(
+            "03-tech-stack.svg",
+            tech(),
+            "Tech stack · "
+            + ", ".join(v for names in CFG["stack"].values() for v in names),
+        )
+    )
+    rows.append(
+        " ".join(
+            [
+                add("04-github-stats.svg", stats(d), "GitHub stats", "49%"),
+                add(
+                    "05-languages.svg",
+                    languages(d),
+                    "Most used languages by repository bytes",
+                    "49%",
+                ),
+            ]
+        )
+    )
+    for filename, svg, alt in [
+        ("06-streak", streak(d), "Contribution streaks"),
+        ("07-contribution-tetris", tetris(d), "Contribution Tetris calendar"),
+        ("08-activity", activity(d), "Contribution activity over the past 60 days"),
+        ("09-trophies", trophies(d), "Trophy cabinet"),
+        ("10-achievements", achievements(), "GitHub achievements"),
+        (
+            "11-coding-platforms",
+            platforms(),
+            "LeetCode Solutions synced with LeetHub. CodeChef, GeeksforGeeks and HackerRank planned.",
+        ),
+    ]:
+        rows.append(add(filename + ".svg", svg, alt))
+    project_tags = []
+    for i, p in enumerate(CFG["projects"]):
+        link = p.get("url") or "#" + slug(p["name"])
+        project_tags.append(
+            add(
+                "12-" + slug(p["name"]) + ".svg",
+                project(p, i),
+                p["name"] + " · " + p["description"],
+                "49%",
+                link,
+            )
+        )
+    rows.extend(
+        [" ".join(project_tags[i : i + 2]) for i in range(0, len(project_tags), 2)]
+    )
+    buttons = []
+    for name, url in CFG["links"].items():
+        alt = (
+            name + " platform homepage"
+            if name in ("CodeChef", "GeeksforGeeks")
+            else name
+        )
+        buttons.append(
+            add("13-" + slug(name) + ".svg", button(name), alt, "13.4%", url)
+        )
+    rows.append(" ".join(buttons))
+    rows.append(
+        add(
+            "14-footer.svg",
+            footer(),
+            "Thanks for stopping by — let's build something that scales.",
+        )
+    )
+    notes = ["<details>", "<summary>Project notes</summary>", ""]
+    for p in CFG["projects"]:
+        technologies = ", ".join([p["language"]] + p["tech"])
+        notes.extend(
+            [
+                "### " + p["name"],
+                "",
+                p.get("note", p["description"]),
+                "",
+                technologies + ".",
+                "",
+            ]
+        )
+    notes.append("</details>")
+    readme = (
+        "\n\n".join('<p align="center">\n  ' + row + "\n</p>" for row in rows)
+        + "\n\n"
+        + "\n".join(notes)
+        + "\n"
+    )
+    CARDS.mkdir(exist_ok=True)
+    for filename, svg in files.items():
+        ET.fromstring(svg)
+        (CARDS / filename).write_text(svg, encoding="utf8", newline="\n")
+    (ROOT / "README.md").write_text(readme, encoding="utf8", newline="\n")
+    print(
+        f"Rendered {len(files)} cards · stats={source(d)} · static={STATIC} · avatar={'photo' if photo else 'initials'}"
+    )
+
+
+if __name__ == "__main__":
+    build()

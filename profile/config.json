@@ -1,113 +1,146 @@
 {
-  "name": "CHRISTIV EMANO C J",
-  "display_name": "Christiv",
+  "name": "Christiv Emano",
+  "display_name": "CHRISTIV",
   "username": "chriztiv",
-  "role": "Engineering Student \u00b7 Information Technology",
-  "college": "Shiv Nadar University Chennai",
-  "college_years": "ADD YOUR YEARS",
-  "location": "Chennai, Tamil Nadu, India",
-  "learning": [
-    "Full-Stack Development",
-    "Python & Flask",
-    "Data Structures & Algorithms",
-    "Artificial Intelligence",
-    "Software Engineering"
-  ],
-  "skills": [
-    "Python",
-    "Flask",
-    "JavaScript",
-    "HTML5",
-    "CSS3",
-    "C",
-    "C++",
-    "C#",
-    "Unity",
-    "Git",
-    "GitHub",
-    "SQLite"
-  ],
+  "tagline": "Learning stuff. Building tuff.",
   "roles": [
-    "IT STUDENT",
-    "FULL-STACK DEVELOPER",
-    "PYTHON BUILDER",
-    "PROBLEM SOLVER"
+    "Engineering Student",
+    "Python Developer",
+    "Aspiring Full-Stack Developer",
+    "Open Source Contributor"
   ],
-  "email": "ADD_EMAIL",
-  "linkedin": "https://www.linkedin.com/in/ADD_LINKEDIN",
-  "leetcode": "https://leetcode.com/u/ADD_USERNAME/",
-  "codechef": "https://www.codechef.com/users/ADD_USERNAME",
-  "geeksforgeeks": "https://www.geeksforgeeks.org/user/ADD_USERNAME/",
-  "hackerrank": "https://www.hackerrank.com/profile/ADD_USERNAME",
-  "platform_counts": {
-    "LeetCode": "ADD COUNT",
-    "CodeChef": "ADD RATING",
-    "GeeksforGeeks": "ADD COUNT",
-    "HackerRank": "ADD STARS"
+  "college": "Shiv Nadar University Chennai",
+  "degree": "1st Year B.Tech Information Technology",
+  "location": "Tamil Nadu, India",
+  "learning": [
+    "Python",
+    "Full-Stack Web Development",
+    "Data Structures & Algorithms",
+    "Git/GitHub",
+    "Open Source Development",
+    "Problem Solving"
+  ],
+  "stack": {
+    "Languages & web": [
+      "Python",
+      "C",
+      "Java",
+      "JavaScript",
+      "HTML5",
+      "CSS3",
+      "Flask",
+      "REST APIs",
+      "Bootstrap",
+      "React",
+      "Node.js",
+      "SQL"
+    ],
+    "Tools & systems": [
+      "SQLite",
+      "MySQL",
+      "MongoDB",
+      "Git",
+      "GitHub",
+      "GitHub Actions",
+      "Linux",
+      "VS Code",
+      "Pytest",
+      "Postman",
+      "Ollama",
+      "AI-Assisted Development"
+    ],
+    "Practice & projects": [
+      "Data Structures & Algorithms",
+      "Object-Oriented Programming",
+      "Problem Solving",
+      "Open Source",
+      "LeetCode",
+      "Unity",
+      "C#",
+      "Figma",
+      "Blender",
+      "RAG",
+      "Animation",
+      "UI/UX"
+    ]
   },
   "projects": [
     {
       "name": "DayPlan",
-      "description": "A calmer daily planner built around intentional task management.",
+      "url": "https://github.com/dayplan-development/dayplan",
+      "status": "Public",
+      "description": "A minimalist daily planner for organizing tasks and building intentional routines.",
       "language": "Python",
       "tech": [
         "Flask",
-        "HTML",
-        "CSS",
+        "HTML5",
+        "CSS3",
+        "JavaScript",
         "SQLite",
-        "pytest"
-      ],
-      "url": "https://github.com/dayplan-development/dayplan",
-      "stage": "IN DEVELOPMENT",
-      "visibility": "PUBLIC"
+        "Pytest"
+      ]
     },
     {
       "name": "LifePulse",
-      "description": "An immersive CPR training experience set in a metro station.",
+      "status": "Simulation",
+      "description": "An interactive 3D CPR simulation set in a metro station.",
+      "note": "LifePulse lets learners practice responding to a CPR emergency in a simulated metro station. The scenario combines 3D assets, animation and interface design.",
       "language": "C#",
       "tech": [
         "Unity",
-        "C#",
-        "3D"
-      ],
-      "url": "https://github.com/chriztiv",
-      "stage": "PROJECT",
-      "visibility": "PROJECT"
+        "Blender",
+        "UI/UX",
+        "Animation"
+      ]
     },
     {
       "name": "MetroVerify",
-      "description": "SIH concept for digital NAWI test reports and OIML R76 compliance.",
-      "language": "Concept",
+      "status": "Proposed",
+      "description": "An SIH 2026 proposal to digitize NAWI test reports under OIML R-76.",
+      "note": "MetroVerify is a proposed SIH 2026 project for generating digital test reports for Non-Automatic Weighing Instruments (NAWI) and supporting regulatory compliance under OIML R-76.",
+      "language": "Python",
       "tech": [
-        "NAWI",
-        "OIML R76",
-        "Digital reports"
-      ],
-      "url": "https://github.com/chriztiv",
-      "stage": "SIH 2026",
-      "visibility": "SIH"
+        "Web technologies",
+        "Database systems"
+      ]
     },
     {
-      "name": "HUSHWAVE",
-      "description": "A sound-driven stealth puzzle concept built around reactive audio.",
-      "language": "Concept",
+      "name": "Nanban",
+      "status": "STEM tutor",
+      "description": "A multimodal Socratic tutor that uses retrieval over NCERT texts to reduce hallucinations.",
+      "note": "Nanban guides students through STEM problems with Socratic questions. It uses retrieval-augmented generation (RAG) over NCERT materials to ground its responses.",
+      "language": "RAG",
       "tech": [
-        "Unity",
-        "C#",
-        "Audio"
-      ],
-      "url": "https://github.com/chriztiv",
-      "stage": "CONCEPT",
-      "visibility": "CONCEPT"
+        "NCERT",
+        "Multimodal AI"
+      ]
     }
   ],
+  "platforms": {
+    "LeetCode": [
+      "Practicing",
+      "DSA solutions synced with LeetHub."
+    ],
+    "CodeChef": [
+      "Planned",
+      "On my list to explore."
+    ],
+    "GeeksforGeeks": [
+      "Planned",
+      "On my list to explore."
+    ],
+    "HackerRank": [
+      "Planned",
+      "Profile set up for future practice."
+    ]
+  },
   "links": {
-    "Email": "mailto:ADD_EMAIL",
-    "LinkedIn": "https://www.linkedin.com/in/ADD_LINKEDIN",
-    "LeetCode": "https://leetcode.com/u/ADD_USERNAME/",
-    "CodeChef": "https://www.codechef.com/users/ADD_USERNAME",
-    "GeeksforGeeks": "https://www.geeksforgeeks.org/user/ADD_USERNAME/",
-    "HackerRank": "https://www.hackerrank.com/profile/ADD_USERNAME",
-    "GitHub": "https://github.com/chriztiv"
+    "Email": "mailto:christivemano@gmail.com",
+    "LinkedIn": "https://www.linkedin.com/in/christiv/",
+    "GitHub": "https://github.com/chriztiv",
+    "LeetCode": "https://leetcode.com/u/christiv/",
+    "HackerRank": "https://www.hackerrank.com/profile/christivemano",
+    "CodeChef": "https://www.codechef.com/",
+    "GeeksforGeeks": "https://www.geeksforgeeks.org/"
   }
 }
